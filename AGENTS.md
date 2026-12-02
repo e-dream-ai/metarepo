@@ -9,24 +9,27 @@ E-dream (infinidream.ai) is a generative AI platform for creating and managing a
 ## Architecture
 
 ```
-Frontend (React) ──→ Backend (Node/Express) ──→ Worker (BullMQ)
-                           │                         │
-                           ↓                         ↓
-                    Video Service ←──────── GPU Container (RunPod)
-                    (RunPod/FFmpeg)           (ComfyUI/PyTorch)
-                           │
-                           ↓
-                    Storage (R2)
+Frontend (React, main app) ─┐
+                            ├──→ Backend (Node/Express) ──→ Worker (BullMQ)
+Studio (React, editors) ────┘          │                         │
+  both install @infinidream/shared     ↓                         ↓
+  (shared repo, published to npm)  Video Service ←──────── GPU Container (RunPod)
+                                   (RunPod/FFmpeg)           (ComfyUI/PyTorch)
+                                       │
+                                       ↓
+                                   Storage (R2)
 ```
 
-**Data flow:** User creates dream via frontend → backend queues job → worker submits to RunPod → gpu-container-comfy runs ComfyUI workflow → result stored in R2 → video service processes (thumbnails/filmstrips) → frontend displays
+**Data flow:** User creates dream in studio (or uploads in the main app) → backend queues job → worker submits to RunPod → gpu-container-comfy runs ComfyUI workflow → result stored in R2 → video service processes (thumbnails/filmstrips) → frontend plays it
 
 ## Repositories
 
 | Repo                    | Stack                             | Purpose                                                |
 | ----------------------- | --------------------------------- | ------------------------------------------------------ |
 | `backend`               | TypeScript/Express/TypeORM/BullMQ | Main API, auth (WorkOS), Socket.IO, job orchestration  |
-| `frontend`              | React/Vite/TypeScript/Zustand     | Web UI for dream creation, playback, playlists         |
+| `frontend`              | React/Vite/TypeScript             | Main web app: feed, playlists, dreams, web player, remote control, profile, sign-in |
+| `studio`                | React/Vite/TypeScript/Zustand     | Studio web app: projects page + flow/action/enhance/deforum editors, own host |
+| `shared`                | TypeScript library (npm)          | `@infinidream/shared`: API hooks, auth, socket, providers, UI, styles, strings used by both web apps |
 | `video`                 | Python/FFmpeg (RunPod container)  | Video processing: thumbnails, filmstrips, transcoding  |
 | `worker`                | TypeScript/Express/BullMQ         | GPU job coordinator, RunPod submission, Bull Dashboard |
 | `gpu-container-comfy`   | Python/Docker/ComfyUI             | Serverless GPU container on RunPod                     |
@@ -96,9 +99,57 @@ open client_generic/MacBuild/e-dream.xcodeproj
 ./client_generic/MacBuild/release.py
 ```
 
-## Local Development (backend + frontend)
+## Web apps: frontend, studio and shared
 
-The `.env` files in `backend/` and `frontend/` are pre-configured to point at **staging** services (AWS RDS Postgres at `edream-postgres-db-staging...`, Upstash Redis). No local Postgres/Redis is needed — both dev servers connect directly to staging. Make sure both repos are on the `stage` branch so code matches the data.
+The old single `frontend` was split into three repos that work together:
+
+- **`frontend`** is the main app (feed, playlists, dreams, web player, remote
+  control, profile) and the **only place with sign-in pages**.
+- **`studio`** is the projects page and the four editors (flow, action, enhance,
+  deforum), on its own host at the root (`/`, `/:editorId`,
+  `/:editorId/:projectUuid`). It has no sign-in: `StudioGuard` sends a
+  logged-out visitor to the main app's `/signin?returnTo=<studio URL>`.
+  Old `/studio/...` URLs on the main host redirect to the studio host.
+- **`shared`** is `@infinidream/shared` on npm: API hooks and query keys, auth,
+  socket, `SharedProviders`, `useJobTracking`, UI components, styles, and the
+  strings its own code reads. It never reads `import.meta.env`; each app passes
+  its config through `configureShared()`.
+
+The two apps never import each other; anything both need goes into `shared`.
+Links between them are absolute: main → studio via `studioUrl(path)`
+(`VITE_STUDIO_URL`), studio → main via `MainAppLink` (`VITE_FRONTEND_URL`).
+
+Each repo's own `AGENTS.md` has its conventions (React Query 5, styled-components 6,
+Zod 4, TS settings, test layout); read it before working there.
+
+### Changing shared code
+
+1. Change it in `shared` (PR to `main`; `shared` has no `stage` branch).
+2. Every merge to `shared/main` publishes the next patch version to npm
+   automatically (`publish.yml`); nobody bumps the patch by hand. `package.json`
+   carries only major.minor.
+3. Each app pins an exact version. Take the new one in **both** apps:
+   `pnpm up @infinidream/shared --latest`, then PR into each app's `stage`.
+
+To try a change unpublished: `pnpm build` in `shared`, then `pnpm link ../shared`
+in the app (rebuild `shared` after each change); undo with `pnpm install` before
+committing. Note pnpm waits a day before installing a newly published version of
+other packages, but `@infinidream/shared` is exempt (`pnpm-workspace.yaml`).
+
+A fix to shared code is not live until a new version is published **and** each
+app has been bumped and deployed — check `package.json` in each app when asking
+"is this fix deployed?".
+
+### Toolchain
+
+All three need Node 26 and pnpm 12. `devEngines.runtime` makes pnpm download and
+use Node 26 for scripts; `npm`/`npx` fail with `EBADDEVENGINES` on other Node
+versions, so use `pnpm exec <tool>`. CI on each repo runs lint, type-check,
+prettier:check, test and build (plus a served smoke test for the apps).
+
+## Local Development (backend + web apps)
+
+The `.env` files in `backend/` and `frontend/` are pre-configured to point at **staging** services (AWS RDS Postgres at `edream-postgres-db-staging...`, Upstash Redis). No local Postgres/Redis is needed — both dev servers connect directly to staging. Make sure `backend`, `frontend` and `studio` are on the `stage` branch so code matches the data (`shared` only has `main`). `presign-service` is no longer needed.
 
 ### Migrations: pulling one does not mean running one
 
@@ -136,23 +187,37 @@ manage, e.g. `@Index("IDX_USER_EMAIL_LOWER", { synchronize: false })` on
 It exists *only* because a migration created it, and it is invisible to schema-sync
 tooling. Read `src/migrations/` for the real schema, not just the entities.
 
-### Start both servers
+### Start the servers
 
 ```bash
 cd backend  && pnpm run dev   # tsx watch, serves on :8080
 cd frontend && pnpm run dev   # vite, serves on :5173
+cd studio   && pnpm run dev   # vite, serves on :5174 (only needed for editor work)
 ```
 
-To bring both up and fast-forward whichever is on `stage`/`main` (leaving
-feature branches alone), use the `dev-up` skill.
+To bring up backend + frontend and fast-forward whichever is on `stage`/`main`
+(leaving feature branches alone), use the `dev-up` skill (it does not start studio).
 
 Frontend `.env` sets `VITE_BACKEND_URL=http://localhost:8080/api`, so the local frontend talks to the local backend.
+
+For studio locally:
+
+- `studio/.env` needs `VITE_BACKEND_URL`, `VITE_SOCKET_URL` and `VITE_FRONTEND_URL`
+  (dev falls back to `http://localhost:5173` for the last). Studio's README says
+  `cp .env.example .env`, but no `.env.example` is committed; copy the values from
+  `frontend/.env`.
+- The backend only accepts origins it knows (`ORIGINS = [FRONTEND_URL, STUDIO_URL]`),
+  so `backend/.env` needs `STUDIO_URL=http://localhost:5174`.
+- Sign in on :5173; the main app sends you back to studio. A frontend build
+  needs `VITE_STUDIO_URL` (dev falls back to `http://localhost:5174`); a studio
+  build needs `VITE_FRONTEND_URL`.
 
 ### Healthy startup signals (grep these in logs)
 
 - **backend** — `Worker NNNN: Connected with postgres` then `e-dream.ai api 0.0.1 started on port 8080`. Note: no "listening"/"ready" string — match on `started on port`.
 - **frontend** — `VITE vX.Y.Z  ready in NNN ms` and `Local:   http://localhost:5173/`.
-- **Sanity check:** `curl -o /dev/null -w '%{http_code}\n' http://localhost:8080/api/v1` → `200`, same for `http://localhost:5173`.
+- **studio** — same Vite banner with `Local:   http://localhost:5174/`.
+- **Sanity check:** `curl -o /dev/null -w '%{http_code}\n' http://localhost:8080/api/v1` → `200`, same for `http://localhost:5173` (and `:5174`).
 
 ### Repo layout gotcha
 
@@ -192,6 +257,8 @@ Preview works for Deforum, Wan, Qwen, Enhance. Not yet implemented for AnimateDi
 | ------------------- | ---------- | ----------------------------- |
 | backend             | Heroku     | Push to `stage`/`main`        |
 | frontend            | Cloudflare | Push to `stage`/`main`        |
+| studio              | Cloudflare | Push to `stage`/`main` (own Pages projects) |
+| shared              | npm        | Merge to `main` publishes a patch; apps must bump to pick it up |
 | video               | RunPod     | Docker Hub via GitHub Actions |
 | worker              | Heroku     | Push to `stage`/`main`        |
 | landing-page        | Cloudflare | Static export                 |
@@ -201,13 +268,13 @@ Preview works for Deforum, Wan, Qwen, Enhance. Not yet implemented for AnimateDi
 
 `edream_sdk` (python-api repo) is used by video, engines, and electric-sheep-engine for backend API communication. For install, algorithms, and the test script, use the `edream-sdk` skill.
 
-## Frontend gotchas
+## Web app gotchas
 
-Anti-rationalization tables for frontend store/upload/hook work live in `.claude/rules/frontend-gotchas.md` (auto-loaded for `frontend/**`; read it when working in `../frontend` via its real path).
+Anti-rationalization tables for store/upload/hook work live in `.claude/rules/frontend-gotchas.md` (auto-loaded for `frontend/**`, `studio/**` and `shared/**`; read it when working via the real paths `../frontend`, `../studio`, `../shared`). The editor stores (keyframes, transitions, uploads) it mostly talks about now live in `studio/src/stores`.
 
 ## Package Managers
 
-- **Node repos:** Use `pnpm` (not npm/yarn)
+- **Node repos:** Use `pnpm` (not npm/yarn); the web apps and `shared` need pnpm 12 / Node 26 (see above)
 - **Python repos:** Use `pip` with virtualenv/pyenv
 
 ## Design Documents
