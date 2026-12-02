@@ -2,7 +2,7 @@
 
 Coordinating top-level repository for **Infinidream**
 
-Infinidream is built as a set of specialized repositories rather than a monorepo. This metarepo is the place where those repositories come together.
+Infinidream is built as a set of [specialized repositories](https://github.com/orgs/e-dream-ai/repositories) rather than a monorepo. This metarepo is the place where those repositories come together.
 
 ## What lives here
 
