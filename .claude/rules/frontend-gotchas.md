@@ -1,6 +1,8 @@
 ---
 paths:
   - "frontend/**"
+  - "studio/**"
+  - "shared/**"
 ---
 
 ## Anti-Rationalization Tables
