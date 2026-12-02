@@ -12,3 +12,5 @@ Infinidream is built as a set of [specialized repositories](https://github.com/o
 - Sibling checkouts of the component repositories (see below), cloned alongside this one for convenience
 
 This repo deliberately does **not** contain application code. Each service lives in its own repository and is developed, built, and deployed independently.
+
+Issues are tracked with a [GitHub Project](https://github.com/orgs/e-dream-ai/projects/1).
