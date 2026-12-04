@@ -641,7 +641,7 @@ Phases 2 and 3 are independent of each other and can be worked in parallel. Phas
 - Neural Frames — prompt presets, AI prompt enhancement, motion presets: [neuralframes.com](https://www.neuralframes.com/)
 - Neural Frames — Writing the Perfect AI Prompts: [neuralframes.com/post/writing-the-perfect-ai-prompts](https://www.neuralframes.com/post/writing-the-perfect-ai-prompts-what-our-users-say)
 - Neural Frames — What is Prompting: [help.neuralframes.com](https://help.neuralframes.com/en/articles/10552726-what-is-prompting)
-- Model Swaps & VAE Preview spec: `docs/superpowers/specs/2026-03-30-model-swaps-vae-preview-design.md`
-- Model Workflows Reference: `docs/superpowers/specs/2026-03-30-model-workflows-reference.md`
-- Visual Creator Workflows Design (original vision): `metarepo/docs/plans/2026-01-30-visual-creator-workflows-design.md`
-- Studio Page MVP: `metarepo/docs/plans/2026-02-16-studio-page-mvp.md`
+- Model Swaps & VAE Preview spec: `doc/2026-03-30-model-swaps-vae-preview-design.md`
+- Model Workflows Reference: `doc/2026-03-30-model-workflows-reference.md`
+- Visual Creator Workflows Design (original vision): `metarepo/doc/2026-01-30-visual-creator-workflows-design.md`
+- Studio Page MVP: `metarepo/doc/2026-02-16-studio-page-mvp.md`

@@ -8,7 +8,7 @@
 
 **Tech Stack:** React 18, TypeScript (strict), Zustand (persisted), styled-components, @dnd-kit/core + @dnd-kit/sortable, existing keyframe API hooks, Vitest.
 
-**Spec:** `docs/superpowers/specs/2026-05-12-studio-roadmap-design.md` — Phase 0 section.
+**Spec:** `doc/2026-05-12-studio-roadmap-design.md` — Phase 0 section.
 
 **Working directory:** `frontend/` (all paths relative to `frontend/src/` unless noted)
 

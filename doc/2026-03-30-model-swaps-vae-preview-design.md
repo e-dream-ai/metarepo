@@ -7,9 +7,9 @@ Design spec for replacing studio generation models with faster, cheaper, higher-
 **Scope:** New model integrations (B) and VAE preview (C) only. UX fixes (A), sessions/projects (D), and NSFW handling (E) are separate efforts.
 
 **Relation to existing docs:**
-- Extends `docs/plans/2026-01-30-visual-creator-workflows-design.md` (studio architecture, combinatorial workflow)
-- Studio page MVP: `docs/plans/2026-02-16-studio-page-mvp.md`
-- Previous fixes: `docs/plans/2026-02-24-studio-review-round2-fixes.md`
+- Extends `doc/2026-01-30-visual-creator-workflows-design.md` (studio architecture, combinatorial workflow)
+- Studio page MVP: `doc/2026-02-16-studio-page-mvp.md`
+- Previous fixes: `doc/2026-02-24-studio-review-round2-fixes.md`
 
 ---
 

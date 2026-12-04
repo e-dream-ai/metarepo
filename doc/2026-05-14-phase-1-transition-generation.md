@@ -8,7 +8,7 @@
 
 **Tech Stack:** React 18, TypeScript, Zustand (persist middleware), styled-components v6, Socket.IO, Axios, Vitest
 
-**Spec:** `docs/superpowers/specs/2026-05-14-phase-1-transition-generation-design.md`
+**Spec:** `doc/2026-05-14-phase-1-transition-generation-design.md`
 
 **Base branch:** `feat/phase-0-keyframe-strip` (PR #612 must be merged first, or branch off it)
 

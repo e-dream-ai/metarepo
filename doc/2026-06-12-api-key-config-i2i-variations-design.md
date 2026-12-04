@@ -3,7 +3,7 @@
 **Date:** 2026-06-12
 **Status:** Draft
 **Scope:** Backend + Worker + Frontend
-**Parent spec:** `docs/superpowers/specs/2026-06-08-variations-sessions-expansion-design.md` (Phase 1)
+**Parent spec:** `doc/2026-06-08-variations-sessions-expansion-design.md` (Phase 1)
 **Base branch:** `stage` (assumes Phase 0 variations/sessions has landed)
 
 ## Context

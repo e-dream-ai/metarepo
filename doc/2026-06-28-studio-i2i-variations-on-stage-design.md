@@ -3,7 +3,7 @@
 **Date:** 2026-06-28
 **Status:** Draft
 **Scope:** Cross-repo — `frontend` + `backend` + `worker`
-**Supersedes (re-scopes):** `docs/superpowers/specs/2026-06-12-api-key-config-i2i-variations-design.md`
+**Supersedes (re-scopes):** `doc/2026-06-12-api-key-config-i2i-variations-design.md`
 **Source branch (frontend):** `feat/api-key-config-i2i` (the existing ~40-commit PR)
 **Target base:** `origin/stage` (all three repos)
 **New branches:** `feat/studio-i2i-variations` in each of frontend / backend / worker

@@ -8,7 +8,7 @@
 
 **Tech Stack:** TypeScript, Express, BullMQ, React 18, Zustand 5 (with persist), Vitest
 
-**Spec:** `docs/superpowers/specs/2026-03-30-model-swaps-vae-preview-design.md`
+**Spec:** `doc/2026-03-30-model-swaps-vae-preview-design.md`
 
 **Verification commands:**
 ```bash

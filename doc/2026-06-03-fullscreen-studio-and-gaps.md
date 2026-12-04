@@ -8,7 +8,7 @@
 
 **Tech Stack:** React, React Router, styled-components, Zustand, React Query, lucide-react
 
-**Spec:** `docs/superpowers/specs/2026-06-03-fullscreen-studio-and-gaps-design.md`
+**Spec:** `doc/2026-06-03-fullscreen-studio-and-gaps-design.md`
 
 ---
 
