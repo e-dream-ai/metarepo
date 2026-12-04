@@ -28,10 +28,15 @@ recommendations 1, 2 and 4 say more about where the fix goes.
 - N5 and N10 in `adbc88df` (client#965).
 - N6 in `3f9d7d09` (client#967, issue client#966).
 
-N3 and N4 were built and tested on the Mac only, and the whole mock-server suite has not been
-run with them in. The dead-code removal was built and tested on Windows only, and it changes
-code the Mac and Linux builds compile. The installer change compiles, but the installer was
-not run. The AppImage build was run on x86_64 only; its aarch64 checksums are untested.
+The whole mock-server suite was then run on the Mac at `adbc88df`, a Debug build with every
+client fix above in it except the AppImage one, which changes only the Linux build script.
+All 26 tests passed, among them the four that cover these fixes: `web_url_test.py`,
+`data_root_test.py`, `format_string_test.py` and `uuid_path_test.py`. That is also the first
+Mac build and test of the dead-code removal, which was built and tested on Windows before.
+
+N3 and N4 are still untested on Windows and Linux, and the dead-code removal has not been
+built on Linux. The installer change compiles, but the installer was not run. The AppImage
+build was run on x86_64 only; its aarch64 checksums are untested.
 
 The verdict above counts the findings as they stood at the review.
 
@@ -120,5 +125,5 @@ Paths are relative to `client_generic/` unless they start with `cache/`.
 4. ~~Validate uuids from the server and from the cached JSON, which is read back at startup (N4). `ClientIdentity::IsUuid` (`Common/ClientIdentity.h:74`) already does the check.~~ Done in client#963, at both the points of arrival and of use.
 5. ~~Drop or guard the `%ProgramData%` delete and qualify `taskkill` with `$SYSDIR` in the installer (N5, N10).~~ Done in client#965: the delete is dropped, not guarded.
 6. ~~Pin and checksum the AppImage downloads, and move OpenSSL to the current 3.5.x (N6).~~ Done in client#967, which also pins the AppImage runtime that appimagetool was downloading itself.
-7. ~~Delete dead code that still carries April findings: `RendererDD.cpp`, the `usleep` shim, `ProcessForker.h`. Fix or remove `CAlignedBuffer::Reallocate` and the mipmap path that is its only caller.~~ Done in client#964, which removed `Reallocate` and mipmap generation, and also the rest of the unbuilt DirectDraw renderer and the other unused shims in `msvc_fix.cpp`. It still has to be built on the Mac and Linux.
+7. ~~Delete dead code that still carries April findings: `RendererDD.cpp`, the `usleep` shim, `ProcessForker.h`. Fix or remove `CAlignedBuffer::Reallocate` and the mipmap path that is its only caller.~~ Done in client#964, which removed `Reallocate` and mipmap generation, and also the rest of the unbuilt DirectDraw renderer and the other unused shims in `msvc_fix.cpp`. It builds on the Mac and passes the mock-server suite there; it still has to be built on Linux.
 8. The rest can be tracked as tech debt.
