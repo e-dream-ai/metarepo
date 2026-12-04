@@ -18,7 +18,12 @@ and most of the LOW ones. It confirmed them, and changed four things here: April
 are unreachable, N4 and N9 are narrower than first written, the Mac is also exposed to #3, and
 recommendations 1, 2 and 4 say more about where the fix goes.
 
-**Fixed since:** N2, the same day, in `550a9128` (client#958, issue client#957).
+**Fixed since**, the same day, neither yet in a tagged release:
+
+- N2 in `550a9128` (client#958, issue client#957).
+- N1, with April's #3 and #10, in `59503cd9` (client#961, issue client#959).
+
+The verdict above counts the findings as they stood at the review.
 
 ---
 
@@ -28,14 +33,14 @@ recommendations 1, 2 and 4 say more about where the fix goes.
 |---|---------|--------|----------|
 | 1 | TLS certificate validation disabled | **Fixed** | `18c98e42` (client#546). No `CURLOPT_SSL_VERIFY*` overrides remain. The websocket uses `verify_peer` plus hostname verification (`Networking/sio/sio_beast.cpp:324`, `:585`). |
 | 2 | OpenSSL 1.0.2k | **Fixed** | `2433d8c9` (client#551). Windows and Mac get OpenSSL 3.6.1, curl 8.19.0, FFmpeg 8.0.1 and Boost 1.90 through vcpkg. |
-| 3 | Server-controlled `frontendUrl` passed to `ShellExecuteA` | **Open, and worse** | `Client/client.h:2594` and `MSVC/PlatformUtils_win.cpp:342` are unchanged, with no scheme check. The Mac has the same gap: `MacBuild/PlatformUtils_Mac.mm:152` gives the URL to `NSWorkspace openURL` whatever its scheme, so a `file:` or custom-scheme URL opens there too. The Linux port added a shell-injection variant (N1). |
+| 3 | Server-controlled `frontendUrl` passed to `ShellExecuteA` | **Fixed since** (was open, and worse) | Fixed in `59503cd9` (client#961): the web command opens `frontendUrl` only if it is a plain `https://` URL (`IsSafeWebUrl`, checked where the URL is used), and the Windows and Mac openers refuse anything but http(s). *As found:* `Client/client.h:2594` and `MSVC/PlatformUtils_win.cpp:342` are unchanged, with no scheme check. The Mac has the same gap: `MacBuild/PlatformUtils_Mac.mm:152` gives the URL to `NSWorkspace openURL` whatever its scheme, so a `file:` or custom-scheme URL opens there too. The Linux port added a shell-injection variant (N1). |
 | 4 | `strcpy` overflow, `MSVC/RendererDD.cpp:87` | Open, unreachable | Code unchanged, but the file is no longer in any project file. |
 | 5 | `realloc()` on `_aligned_malloc()` memory | Open, unreachable | `Common/AlignedBuffer.cpp:148`. Reached only through `CImage::createMipMaps` (`DisplayOutput/Image.cpp:586`), which runs only when `CImage::Load` is asked for mipmaps. Both callers (`Client/StartupScreen.h:28`, `DisplayOutput/Vulkan/RendererVulkan.cpp:1821`) pass `false`. The parameter defaults to `true`, so a new caller would reach it. |
 | 6 | Pointer truncated to `unsigned long` on Win64 | Half fixed, the rest unreachable | `Allocate` is now correct on Windows. `Reallocate` (`Common/AlignedBuffer.cpp:220-222`) still truncates, on the same mipmap path, which nothing reaches (see #5). |
 | 7 | No null checks on WebSocket message casts | **Fixed** | Every incoming handler checks its casts (`Networking/EDreamClient.cpp:2622-2650`, `:2868-2875`). |
 | 8 | Session token sent as a query parameter | **Fixed** | The session goes in a `Cookie` header and the API key in an `Api-Key` header (`Networking/EDreamClient.cpp:3026-3029`). |
 | 9 | MD5 used for content integrity | Open, lower risk | Still MD5. With TLS on it is a corruption check, no longer the only defence. |
-| 10 | `string_view::data()` passed to a Win32 API | **Open** | Same line as #3. |
+| 10 | `string_view::data()` passed to a Win32 API | **Fixed since** (was open) | Fixed in `59503cd9` (client#961): the opener copies the URL into a `std::string` first. *As found:* same line as #3. |
 | 11 | Debug `.exe` committed | **Fixed** | No `.exe`, `.dll` or `.scr` is tracked. An 18 MB Mach-O test binary and its 43 MB dSYM remain in `tests/ffmpeg-test/`. |
 | 12 | NSIS installer writes DLLs to `$WINDIR` | **Fixed** | Everything installs to `$PROGRAMFILES64\Infinidream`. |
 | 13 | `usleep()` sleeps 1000x too long | Open, unreachable | `MSVC/msvc_fix.cpp:27` unchanged, but nothing on Windows calls it. |
@@ -51,7 +56,7 @@ Paths are relative to `client_generic/` unless they start with `cache/`.
 
 | # | Issue | Location | Introduced |
 |---|-------|----------|------------|
-| N1 | **Linux command injection through `frontendUrl`.** `OpenURLExternally` runs `system("xdg-open '" + url + "' &")` with no escaping. The URL comes from server dream metadata, and the server can trigger the open itself with the websocket `web` event, so a compromised server gets a shell on every Linux client with no user action. The URL is also read back from the cached dream JSON (`ContentDownloader/CacheManager.cpp:148`), so a bad one survives a restart. Shipped in 0.17.1 to 0.17.3. *Confirmed.* | `LinuxBuild/PlatformUtils_Linux.cpp:252-257`, `Client/client.h:2594`, `Networking/EDreamClient.cpp:2777` | `aa6d73ff`, 2026-05-11 |
+| N1 | **Fixed in `59503cd9` (client#961).** Linux starts `xdg-open` with `posix_spawnp` and the URL as its one argument, so no shell reads it, and the web command opens only a plain `https://` URL on every platform, a cached one included. `web_url_test.py` serves a hostile URL and checks nothing runs: it passes on Windows and the Mac, and fails there with the checks removed. It has not been run on Linux, where the spawn was tried separately with a stand-in `xdg-open`. 0.17.1 to 0.17.3 are still exposed until the next release. *As found:* **Linux command injection through `frontendUrl`.** `OpenURLExternally` runs `system("xdg-open '" + url + "' &")` with no escaping. The URL comes from server dream metadata, and the server can trigger the open itself with the websocket `web` event, so a compromised server gets a shell on every Linux client with no user action. The URL is also read back from the cached dream JSON (`ContentDownloader/CacheManager.cpp:148`), so a bad one survives a restart. Shipped in 0.17.1 to 0.17.3. *Confirmed.* | `LinuxBuild/PlatformUtils_Linux.cpp:252-257`, `Client/client.h:2594`, `Networking/EDreamClient.cpp:2777` | `aa6d73ff`, 2026-05-11 |
 | N2 | **Fixed in `550a9128` (client#958).** The client now checks that it owns its data folder, and the link standing for it, after creating it. Otherwise the app names the folder and its owner and quits, and the screensaver reads no settings and stays black. Another user can still stop the app from starting this way. Covered by the `planted` case of `data_root_test.py`; the alert and the screensaver path were not run by hand. *As found:* **Mac data folder can be planted by another local user.** `ChooseDataRoot` uses `/Users/Shared/infinidream.ai-<username>/` if it exists, without checking who owns it, and `MakeDataRootPrivate` skips folders the user doesn't own. Any local user can pre-create that folder, then read the victim's session, or plant a `settings.json` that points the client at their own server. This works against the first user too, since `<base>-<me>/` is tried before `<base>/`. Not in any tagged release yet (latest is 0.17.3). *Confirmed.* | `Client/client_mac.h:243-276` | `a5e52542`, 2026-12-02 (client#902) |
 
 ### MEDIUM
@@ -99,7 +104,7 @@ Paths are relative to `client_generic/` unless they start with `cache/`.
 
 ## Recommendations
 
-1. **Validate `frontendUrl`** (https only) in one place and replace `system()` on Linux with an argv-based spawn. Check it where it is used (`Client/client.h:2594`), not where it is parsed: it also comes from the cached JSON. This closes April's #3 and #10 and N1 together, on all three platforms.
+1. ~~Validate `frontendUrl` (https only) in one place and replace `system()` on Linux with an argv-based spawn. Check it where it is used (`Client/client.h:2594`), not where it is parsed: it also comes from the cached JSON. This closes April's #3 and #10 and N1 together, on all three platforms.~~ Done in client#961. Links are not limited to infinidream hosts, which client#959 listed as optional.
 2. ~~Add an ownership check to `ChooseDataRoot` before client#902 ships in a release (N2).~~ Done in client#958, before any release with client#902: the client refuses a folder it doesn't own, since no other name under `/Users/Shared` is safe either.
 3. **Fix the format strings** by changing those calls to `g_Log->Error("%s", ...)` (N3).
 4. **Validate uuids** from the server and from the cached JSON, which is read back at startup (N4). `ClientIdentity::IsUuid` (`Common/ClientIdentity.h:74`) already does the check.
