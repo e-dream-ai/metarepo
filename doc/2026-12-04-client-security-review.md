@@ -18,6 +18,8 @@ and most of the LOW ones. It confirmed them, and changed four things here: April
 are unreachable, N4 and N9 are narrower than first written, the Mac is also exposed to #3, and
 recommendations 1, 2 and 4 say more about where the fix goes.
 
+**Fixed since:** N2, the same day, in `550a9128` (client#958, issue client#957).
+
 ---
 
 ## Status of the April findings
@@ -50,7 +52,7 @@ Paths are relative to `client_generic/` unless they start with `cache/`.
 | # | Issue | Location | Introduced |
 |---|-------|----------|------------|
 | N1 | **Linux command injection through `frontendUrl`.** `OpenURLExternally` runs `system("xdg-open '" + url + "' &")` with no escaping. The URL comes from server dream metadata, and the server can trigger the open itself with the websocket `web` event, so a compromised server gets a shell on every Linux client with no user action. The URL is also read back from the cached dream JSON (`ContentDownloader/CacheManager.cpp:148`), so a bad one survives a restart. Shipped in 0.17.1 to 0.17.3. *Confirmed.* | `LinuxBuild/PlatformUtils_Linux.cpp:252-257`, `Client/client.h:2594`, `Networking/EDreamClient.cpp:2777` | `aa6d73ff`, 2026-05-11 |
-| N2 | **Mac data folder can be planted by another local user.** `ChooseDataRoot` uses `/Users/Shared/infinidream.ai-<username>/` if it exists, without checking who owns it, and `MakeDataRootPrivate` skips folders the user doesn't own. Any local user can pre-create that folder, then read the victim's session, or plant a `settings.json` that points the client at their own server. This works against the first user too, since `<base>-<me>/` is tried before `<base>/`. Not in any tagged release yet (latest is 0.17.3). *Confirmed.* | `Client/client_mac.h:243-276` | `a5e52542`, 2026-12-02 (client#902) |
+| N2 | **Fixed in `550a9128` (client#958).** The client now checks that it owns its data folder, and the link standing for it, after creating it. Otherwise the app names the folder and its owner and quits, and the screensaver reads no settings and stays black. Another user can still stop the app from starting this way. Covered by the `planted` case of `data_root_test.py`; the alert and the screensaver path were not run by hand. *As found:* **Mac data folder can be planted by another local user.** `ChooseDataRoot` uses `/Users/Shared/infinidream.ai-<username>/` if it exists, without checking who owns it, and `MakeDataRootPrivate` skips folders the user doesn't own. Any local user can pre-create that folder, then read the victim's session, or plant a `settings.json` that points the client at their own server. This works against the first user too, since `<base>-<me>/` is tried before `<base>/`. Not in any tagged release yet (latest is 0.17.3). *Confirmed.* | `Client/client_mac.h:243-276` | `a5e52542`, 2026-12-02 (client#902) |
 
 ### MEDIUM
 
@@ -98,7 +100,7 @@ Paths are relative to `client_generic/` unless they start with `cache/`.
 ## Recommendations
 
 1. **Validate `frontendUrl`** (https only) in one place and replace `system()` on Linux with an argv-based spawn. Check it where it is used (`Client/client.h:2594`), not where it is parsed: it also comes from the cached JSON. This closes April's #3 and #10 and N1 together, on all three platforms.
-2. **Add an ownership check to `ChooseDataRoot`** before client#902 ships in a release (N2). The check only detects a planted folder; any other name under `/Users/Shared` can be planted too, so decide what happens next: refuse to run, or use a folder under the user's home.
+2. ~~Add an ownership check to `ChooseDataRoot` before client#902 ships in a release (N2).~~ Done in client#958, before any release with client#902: the client refuses a folder it doesn't own, since no other name under `/Users/Shared` is safe either.
 3. **Fix the format strings** by changing those calls to `g_Log->Error("%s", ...)` (N3).
 4. **Validate uuids** from the server and from the cached JSON, which is read back at startup (N4). `ClientIdentity::IsUuid` (`Common/ClientIdentity.h:74`) already does the check.
 5. **Drop or guard the `%ProgramData%` delete** and qualify `taskkill` with `$SYSDIR` in the installer (N5, N10).
