@@ -4,14 +4,19 @@
 **Scope:** `e-dream-ai/client` at `master` (`538c41a9`), all three platforms.
 **Previous scan:** [2026-04-10-windows-client-security-scan.md](2026-04-10-windows-client-security-scan.md)
 
-**Verdict:** Of the 14 findings from April, 6 are fixed, 4 are still open, 2 are open but
-unreachable, and 2 are partly addressed. The two critical findings (TLS validation, OpenSSL
+**Verdict:** Of the 14 findings from April, 6 are fixed, 3 are still open, 4 are open but
+unreachable, and 1 is partly addressed. The two critical findings (TLS validation, OpenSSL
 1.0.2k) are both fixed. Code written since April adds two high-severity problems and several
 medium ones. No malicious code, backdoors or committed secrets were found.
 
 **Method:** Code reading only. Nothing was built, run or exploited. Findings marked
 *confirmed* were checked twice against the source, by the audit pass and again by hand; the
 others were read once and should be re-checked before work starts on them.
+
+A second read of the source the same day (at `7d72b60e`) checked every HIGH and MEDIUM finding
+and most of the LOW ones. It confirmed them, and changed four things here: April's #5 and #6
+are unreachable, N4 and N9 are narrower than first written, the Mac is also exposed to #3, and
+recommendations 1, 2 and 4 say more about where the fix goes.
 
 ---
 
@@ -21,10 +26,10 @@ others were read once and should be re-checked before work starts on them.
 |---|---------|--------|----------|
 | 1 | TLS certificate validation disabled | **Fixed** | `18c98e42` (client#546). No `CURLOPT_SSL_VERIFY*` overrides remain. The websocket uses `verify_peer` plus hostname verification (`Networking/sio/sio_beast.cpp:324`, `:585`). |
 | 2 | OpenSSL 1.0.2k | **Fixed** | `2433d8c9` (client#551). Windows and Mac get OpenSSL 3.6.1, curl 8.19.0, FFmpeg 8.0.1 and Boost 1.90 through vcpkg. |
-| 3 | Server-controlled `frontendUrl` passed to `ShellExecuteA` | **Open, and worse** | `Client/client.h:2594` and `MSVC/PlatformUtils_win.cpp:342` are unchanged, with no scheme check. The Linux port added a shell-injection variant (N1). |
+| 3 | Server-controlled `frontendUrl` passed to `ShellExecuteA` | **Open, and worse** | `Client/client.h:2594` and `MSVC/PlatformUtils_win.cpp:342` are unchanged, with no scheme check. The Mac has the same gap: `MacBuild/PlatformUtils_Mac.mm:152` gives the URL to `NSWorkspace openURL` whatever its scheme, so a `file:` or custom-scheme URL opens there too. The Linux port added a shell-injection variant (N1). |
 | 4 | `strcpy` overflow, `MSVC/RendererDD.cpp:87` | Open, unreachable | Code unchanged, but the file is no longer in any project file. |
-| 5 | `realloc()` on `_aligned_malloc()` memory | **Open** | `Common/AlignedBuffer.cpp:148`. Reached only through `CImage::createMipMaps` (`DisplayOutput/Image.cpp:586`). |
-| 6 | Pointer truncated to `unsigned long` on Win64 | **Half fixed** | `Allocate` is now correct on Windows. `Reallocate` (`Common/AlignedBuffer.cpp:220-222`) still truncates, on the same mipmap path. |
+| 5 | `realloc()` on `_aligned_malloc()` memory | Open, unreachable | `Common/AlignedBuffer.cpp:148`. Reached only through `CImage::createMipMaps` (`DisplayOutput/Image.cpp:586`), which runs only when `CImage::Load` is asked for mipmaps. Both callers (`Client/StartupScreen.h:28`, `DisplayOutput/Vulkan/RendererVulkan.cpp:1821`) pass `false`. The parameter defaults to `true`, so a new caller would reach it. |
+| 6 | Pointer truncated to `unsigned long` on Win64 | Half fixed, the rest unreachable | `Allocate` is now correct on Windows. `Reallocate` (`Common/AlignedBuffer.cpp:220-222`) still truncates, on the same mipmap path, which nothing reaches (see #5). |
 | 7 | No null checks on WebSocket message casts | **Fixed** | Every incoming handler checks its casts (`Networking/EDreamClient.cpp:2622-2650`, `:2868-2875`). |
 | 8 | Session token sent as a query parameter | **Fixed** | The session goes in a `Cookie` header and the API key in an `Api-Key` header (`Networking/EDreamClient.cpp:3026-3029`). |
 | 9 | MD5 used for content integrity | Open, lower risk | Still MD5. With TLS on it is a corruption check, no longer the only defence. |
@@ -44,15 +49,15 @@ Paths are relative to `client_generic/` unless they start with `cache/`.
 
 | # | Issue | Location | Introduced |
 |---|-------|----------|------------|
-| N1 | **Linux command injection through `frontendUrl`.** `OpenURLExternally` runs `system("xdg-open '" + url + "' &")` with no escaping. The URL comes from server dream metadata, and the server can trigger the open itself with the websocket `web` event, so a compromised server gets a shell on every Linux client with no user action. *Confirmed.* | `LinuxBuild/PlatformUtils_Linux.cpp:252-257`, `Client/client.h:2594`, `Networking/EDreamClient.cpp:2777` | `aa6d73ff`, 2026-05-11 |
-| N2 | **Mac data folder can be planted by another local user.** `ChooseDataRoot` uses `/Users/Shared/infinidream.ai-<username>/` if it exists, without checking who owns it, and `MakeDataRootPrivate` skips folders the user doesn't own. Any local user can pre-create that folder, then read the victim's session, or plant a `settings.json` that points the client at their own server. *Confirmed.* | `Client/client_mac.h:243-276` | `a5e52542`, 2026-12-02 (client#902) |
+| N1 | **Linux command injection through `frontendUrl`.** `OpenURLExternally` runs `system("xdg-open '" + url + "' &")` with no escaping. The URL comes from server dream metadata, and the server can trigger the open itself with the websocket `web` event, so a compromised server gets a shell on every Linux client with no user action. The URL is also read back from the cached dream JSON (`ContentDownloader/CacheManager.cpp:148`), so a bad one survives a restart. Shipped in 0.17.1 to 0.17.3. *Confirmed.* | `LinuxBuild/PlatformUtils_Linux.cpp:252-257`, `Client/client.h:2594`, `Networking/EDreamClient.cpp:2777` | `aa6d73ff`, 2026-05-11 |
+| N2 | **Mac data folder can be planted by another local user.** `ChooseDataRoot` uses `/Users/Shared/infinidream.ai-<username>/` if it exists, without checking who owns it, and `MakeDataRootPrivate` skips folders the user doesn't own. Any local user can pre-create that folder, then read the victim's session, or plant a `settings.json` that points the client at their own server. This works against the first user too, since `<base>-<me>/` is tried before `<base>/`. Not in any tagged release yet (latest is 0.17.3). *Confirmed.* | `Client/client_mac.h:243-276` | `a5e52542`, 2026-12-02 (client#902) |
 
 ### MEDIUM
 
 | # | Issue | Location | Introduced |
 |---|-------|----------|------------|
 | N3 | **Format-string bugs on untrusted data.** A string containing the raw server response, or the raw settings file, is passed as the printf format. A `%` in a malformed response can crash the client or leak stack contents into the log. A cached bad playlist would crash on every start. *Confirmed.* | `Common/JSONUtil.h:36`, `:48`; `TupleStorage/JSONStorage.cpp:49`; also `Networking/Networking.cpp:351` | Rewritten in `64b35219`, 2026-04-15; the flaw is older |
-| N4 | **Server uuids used in file paths without validation.** A uuid containing `../`, or an absolute path, writes or deletes `.json`, `.mp4` or `.tmp` files outside the cache. Missed by the April scan. *Confirmed at the first two locations.* | `Networking/EDreamClient.cpp:2176`, `:2302`; `ContentDownloader/DreamDownloader.cpp:408-409`; `ContentDownloader/CacheManager.cpp:74`; `ContentDecoder/ContentDecoder.cpp:1947-1953` | Pre-dates April 2026 |
+| N4 | **Server uuids used in file paths without validation.** A uuid containing `../`, or an absolute path, writes or deletes `.json`, `.mp4` or `.tmp` files outside the cache. Missed by the April scan. At `:2176` the `playlist_` prefix rules out an absolute path, and on Mac and Linux `../` works only if a matching directory exists; Windows collapses `..` without looking, so it should work there. `:2302` has no such limit. *Confirmed: no location validates the uuid.* | `Networking/EDreamClient.cpp:2176`, `:2302`; `ContentDownloader/DreamDownloader.cpp:408-409`; `ContentDownloader/CacheManager.cpp:74`; `ContentDecoder/ContentDecoder.cpp:1947-1953` | Pre-dates April 2026 |
 | N5 | **Elevated recursive delete of a user-creatable path.** The installer and uninstaller run `RMDir /r` on `%ProgramData%\Infinidream` as admin. A standard user can pre-create that path as a junction to get an elevated delete elsewhere. Whether NSIS follows the junction is untested. *Lines confirmed.* | `InstallerMSVC/nsis_installer.nsi:217`, `:318` | April 2026 |
 | N6 | **AppImage build downloads are unverified.** linuxdeploy and appimagetool come from mutable `continuous` release tags and are executed; the OpenSSL, curl and FFmpeg tarballs have no checksum. The pinned OpenSSL is 3.5.0, behind on patch releases. | `LinuxBuild/build_appimage.py:88-113`, `:164-200` | `3c93286e`, 2026-05-22 |
 | N7 | **Content-folder move can delete unrelated files.** `moveContent` removes `mp4/`, `json/` and three JSON files in the destination. The only guard looks for a lowercase `.mp4` directly in `<dest>/mp4`. A data-loss risk from the user's own choice of folder, not an attack. | `ContentDownloader/PathManager.cpp:286-295`, `:352-355` | `97d70cb4`, 2026-12-03 |
@@ -62,7 +67,7 @@ Paths are relative to `client_generic/` unless they start with `cache/`.
 | # | Issue | Location |
 |---|-------|----------|
 | N8 | Session, API key and proxy password are stored in plaintext in `settings.json` on every platform (no Keychain, DPAPI or libsecret). On Linux the folder and file are created with the default umask. | `Networking/EDreamClient.cpp:538-551`, `Client/client_linux.h:112-114` |
-| N9 | curl follows redirects with no protocol restriction, and the custom `Api-Key` header is not stripped on cross-host redirects. The server-supplied video URL is fetched with any compiled-in scheme. | `Networking/Networking.cpp:318`, `Networking/ProgressiveHttpStream.cpp:473`, `Networking/EDreamClient.cpp:696` |
+| N9 | curl follows redirects with libcurl's defaults: http, https, ftp and ftps are allowed, so https can be downgraded to http, and the custom `Api-Key` header is not stripped on cross-host redirects (libcurl does strip `Cookie`). The server-supplied video URL is fetched with any compiled-in scheme. | `Networking/Networking.cpp:318`, `Networking/ProgressiveHttpStream.cpp:473`, `Networking/EDreamClient.cpp:696` |
 | N10 | `taskkill` is called without a full path while elevated; a copy planted beside the installer would run as admin. | `InstallerMSVC/nsis_installer.nsi:108`, `:112` |
 | N11 | A custom install directory keeps inherited ACLs, allowing DLL planting where other users can write. | `InstallerMSVC/nsis_installer.nsi:41` |
 | N12 | The Windows `.scr` honours the remote `web` command, so a browser may open while the machine is locked (untested). | `Client/client.h:2591` |
@@ -79,7 +84,7 @@ Paths are relative to `client_generic/` unless they start with `cache/`.
 
 ## Checked and fine
 
-- **Sparkle:** `SUPublicEDKey` is set in all three plists, feeds are https, and the private key lives in the release Mac's Keychain.
+- **Sparkle:** `SUPublicEDKey` is set in all four plists, feeds are https, and the private key lives in the release Mac's Keychain.
 - **macOS entitlements:** hardened runtime on; no `disable-library-validation`, `allow-dyld-environment-variables` or `get-task-allow`.
 - **Windows signing:** no secrets in `artifact-signing.json`, authentication is `az login`, signatures are verified after signing.
 - **Build and release scripts:** no `shell=True` or `os.system`; subprocess calls use argument lists.
@@ -92,11 +97,11 @@ Paths are relative to `client_generic/` unless they start with `cache/`.
 
 ## Recommendations
 
-1. **Validate `frontendUrl`** (https only) in one place and replace `system()` on Linux with an argv-based spawn. This closes April's #3 and #10 and N1 together.
-2. **Add an ownership check to `ChooseDataRoot`** before client#902 ships in a release (N2).
+1. **Validate `frontendUrl`** (https only) in one place and replace `system()` on Linux with an argv-based spawn. Check it where it is used (`Client/client.h:2594`), not where it is parsed: it also comes from the cached JSON. This closes April's #3 and #10 and N1 together, on all three platforms.
+2. **Add an ownership check to `ChooseDataRoot`** before client#902 ships in a release (N2). The check only detects a planted folder; any other name under `/Users/Shared` can be planted too, so decide what happens next: refuse to run, or use a folder under the user's home.
 3. **Fix the format strings** by changing those calls to `g_Log->Error("%s", ...)` (N3).
-4. **Add a uuid validator** where server JSON is parsed (N4).
+4. **Validate uuids** from the server and from the cached JSON, which is read back at startup (N4). `ClientIdentity::IsUuid` (`Common/ClientIdentity.h:74`) already does the check.
 5. **Drop or guard the `%ProgramData%` delete** and qualify `taskkill` with `$SYSDIR` in the installer (N5, N10).
 6. **Pin and checksum the AppImage downloads**, and move OpenSSL to the current 3.5.x (N6).
-7. **Delete dead code** that still carries April findings: `RendererDD.cpp`, the `usleep` shim, `ProcessForker.h`. Fix or remove `CAlignedBuffer::Reallocate`.
+7. **Delete dead code** that still carries April findings: `RendererDD.cpp`, the `usleep` shim, `ProcessForker.h`. Fix or remove `CAlignedBuffer::Reallocate` and the mipmap path that is its only caller.
 8. The rest can be tracked as tech debt.
