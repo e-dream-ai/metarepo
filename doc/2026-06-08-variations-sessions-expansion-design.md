@@ -530,10 +530,10 @@ class StudioSession {
 
 ## References
 
-- Jay Gidwitz feedback (2026-05-07): `docs/transcripts/2026-05-07-jay-gidwitz-studio-feedback.md`
-- Jay Gidwitz follow-up (2026-05-13): Presentation decks in `docs/presentations/`
-- Jef feedback session 1 (2026-02-13): `docs/transcripts/2026-02-13-jef-studio-feedback-1.md`
-- Jef feedback session 2 (2026-03-17): `docs/transcripts/2026-03-17-jef-studio-feedback-2.md`
-- Original creator workflows design: `docs/plans/2026-01-30-visual-creator-workflows-design.md`
-- Studio roadmap spec: `docs/superpowers/specs/2026-05-12-studio-roadmap-design.md`
-- Prompt expansion syntax: `docs/plans/2026-01-30-visual-creator-workflows-design.md` (Use Case 5)
+- Jay Gidwitz feedback (2026-05-07): `doc/transcripts/2026-05-07-jay-gidwitz-studio-feedback.md`
+- Jay Gidwitz follow-up (2026-05-13): Presentation decks in `doc/`
+- Jef feedback session 1 (2026-02-13): `doc/transcripts/2026-02-13-jef-studio-feedback-1.md`
+- Jef feedback session 2 (2026-03-17): `doc/transcripts/2026-03-17-jef-studio-feedback-2.md`
+- Original creator workflows design: `doc/2026-01-30-visual-creator-workflows-design.md`
+- Studio roadmap spec: `doc/2026-05-12-studio-roadmap-design.md`
+- Prompt expansion syntax: `doc/2026-01-30-visual-creator-workflows-design.md` (Use Case 5)

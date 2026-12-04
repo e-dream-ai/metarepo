@@ -47,7 +47,7 @@ Unchanged from phase-1: candidates in the "Variations" row; Accept promotes to a
 
 ## Out of scope (separate spec)
 - Sessions port to phase-1 (#2) — phase-0 already has it; after the rebase phase-1 inherits it, so no separate port may be needed.
-- LTX-2.3 camera-LoRA fix — see `docs/plans/2026-06-19-ltx-2.3-camera-lora-not-applied.md`.
+- LTX-2.3 camera-LoRA fix — see `doc/2026-06-19-ltx-2.3-camera-lora-not-applied.md`.
 
 ## Testing
 - Type-check + lint + build (CI gates).

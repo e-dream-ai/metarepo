@@ -1,8 +1,8 @@
 # Phase 1: Transition Generation — Design Spec
 
-**Origin:** Studio roadmap spec (`docs/superpowers/specs/2026-05-12-studio-roadmap-design.md`), Phase 1 section. Refined via brainstorming session 2026-05-14.
+**Origin:** Studio roadmap spec (`doc/2026-05-12-studio-roadmap-design.md`), Phase 1 section. Refined via brainstorming session 2026-05-14.
 
-**Deck reference:** `docs/presentations/2026-05-13-jay-studio-roadmap-v2.html` — slides 6 (full mockup), 7 (preset progressive reveal), 8 (per-transition editor).
+**Deck reference:** `doc/2026-05-13-jay-studio-roadmap-v2.html` — slides 6 (full mockup), 7 (preset progressive reveal), 8 (per-transition editor).
 
 **Depends on:** Phase 0 (Keyframe Strip) — `feat/phase-0-keyframe-strip` branch, PR #612.
 

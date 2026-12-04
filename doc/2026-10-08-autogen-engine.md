@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3, `edream_sdk` (python-api), `httpx`/`requests`, `pytest`.
 
-**Spec:** `docs/superpowers/specs/2026-09-30-auto-prioritized-keyframe-generation-design.md` (v6 — read it).
+**Spec:** `doc/2026-09-30-auto-prioritized-keyframe-generation-design.md` (v6 — read it).
 
 ## Global Constraints
 

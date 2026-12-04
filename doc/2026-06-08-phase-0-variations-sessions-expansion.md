@@ -8,7 +8,7 @@
 
 **Tech Stack:** React 18, TypeScript, Zustand (persist middleware), styled-components v6, Vitest
 
-**Spec:** `docs/superpowers/specs/2026-06-08-variations-sessions-expansion-design.md`
+**Spec:** `doc/2026-06-08-variations-sessions-expansion-design.md`
 
 **Base branch:** `main` (in the `frontend` repo at `/Users/maxcarlsonold/edream/frontend`)
 

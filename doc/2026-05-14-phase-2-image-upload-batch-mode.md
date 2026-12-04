@@ -8,7 +8,7 @@
 
 **Tech Stack:** React 18, TypeScript, Zustand, styled-components, Axios, Vitest
 
-**Spec:** `docs/superpowers/specs/2026-05-14-phase-2-image-upload-batch-mode-design.md`
+**Spec:** `doc/2026-05-14-phase-2-image-upload-batch-mode-design.md`
 
 **Base branch:** `feat/phase-0-keyframe-strip` (in the `frontend` repo at `/Users/maxcarlsonold/edream/frontend`)
 

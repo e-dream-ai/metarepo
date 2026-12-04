@@ -279,7 +279,7 @@ Anti-rationalization tables for store/upload/hook work live in `.claude/rules/fr
 
 ## Design Documents
 
-- `docs/plans/2026-01-30-visual-creator-workflows-design.md` - Creator workflows, preview system, batch processing
+- `doc/2026-01-30-visual-creator-workflows-design.md` - Creator workflows, preview system, batch processing
 
 ## GPU Container CD Pipeline
 

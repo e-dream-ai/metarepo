@@ -8,7 +8,7 @@
 
 **Tech Stack:** React 18, Vite, TypeScript, Zustand, React Query, vitest, eslint.
 
-**Spec:** `docs/superpowers/specs/2026-06-28-studio-i2i-variations-on-stage-design.md` (Part 1 + Frontend collisions).
+**Spec:** `doc/2026-06-28-studio-i2i-variations-on-stage-design.md` (Part 1 + Frontend collisions).
 
 ## Global Constraints
 
@@ -497,7 +497,7 @@ Expected: all PASS / build succeeds.
 ```bash
 git push -u origin feat/studio-i2i-variations
 gh pr create --base stage --title "Studio variations (seed + expansion) + prompt expansion" \
-  --body "Re-applies studio variation + prompt-expansion UX onto stage. Drops the PR's user-api-endpoints settings (stage's provider-key supersedes) and the PR's session system (stage's keyframes-sessions supersedes). The i2i variation method is hidden pending Part 2 (fal Kontext). Spec: docs/superpowers/specs/2026-06-28-studio-i2i-variations-on-stage-design.md"
+  --body "Re-applies studio variation + prompt-expansion UX onto stage. Drops the PR's user-api-endpoints settings (stage's provider-key supersedes) and the PR's session system (stage's keyframes-sessions supersedes). The i2i variation method is hidden pending Part 2 (fal Kontext). Spec: doc/2026-06-28-studio-i2i-variations-on-stage-design.md"
 ```
 
 - [ ] **Step 5: Manual smoke on staging**

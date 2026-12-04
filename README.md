@@ -6,7 +6,7 @@ Issues are tracked with a [GitHub Project](https://github.com/orgs/e-dream-ai/pr
 
 ## What lives here
 
-- [`docs/`](docs/) — design documents, plans, security scans
+- [`doc/`](doc/) — design documents, plans, security scans
 - [`CLA.md`](CLA.md), [`CONTRIBUTING.md`](CONTRIBUTING.md) — project-wide policies
 - [`AGENTS.md`](AGENTS.md) — guidance for AI coding assistants working across the project
 - Sibling checkouts of the component repositories, cloned alongside this one for convenience

@@ -8,7 +8,7 @@
 
 **Tech Stack:** TypeScript/Express/TypeORM/BullMQ (backend), TypeScript/BullMQ/Axios (worker), React 18/TypeScript/Zustand/React Query/styled-components (frontend)
 
-**Spec:** `docs/superpowers/specs/2026-06-12-api-key-config-i2i-variations-design.md`
+**Spec:** `doc/2026-06-12-api-key-config-i2i-variations-design.md`
 
 **Base branch:** `stage` (in each repo — assumes Phase 0 variations/sessions has landed)
 

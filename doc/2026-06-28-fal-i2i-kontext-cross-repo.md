@@ -8,7 +8,7 @@
 
 **Tech Stack:** TypeScript across `worker` (BullMQ, `@fal-ai/client`), `backend` (Express/TypeORM), `frontend` (React/Zustand). Tests: each repo's existing runner.
 
-**Spec:** `docs/superpowers/specs/2026-06-28-studio-i2i-variations-on-stage-design.md` (Part 2 + Resolved).
+**Spec:** `doc/2026-06-28-studio-i2i-variations-on-stage-design.md` (Part 2 + Resolved).
 
 **Prerequisite:** Part 1 plan merged (the i2i method UI + `VariationCandidate.method:"i2i"` exist; method currently hidden).
 
@@ -375,7 +375,7 @@ In worker logs for the i2i job, confirm the fal submit body contains `image_url`
 ```bash
 # in each of worker, backend (frontend PR already open from Part 1 — push the new commits)
 gh pr create --base stage --title "fal i2i (FLUX.1 Kontext) — <repo> side" \
-  --body "Part 2 of studio i2i variations. Spec: docs/superpowers/specs/2026-06-28-studio-i2i-variations-on-stage-design.md. Depends on Part 1 frontend."
+  --body "Part 2 of studio i2i variations. Spec: doc/2026-06-28-studio-i2i-variations-on-stage-design.md. Depends on Part 1 frontend."
 ```
 
 ---

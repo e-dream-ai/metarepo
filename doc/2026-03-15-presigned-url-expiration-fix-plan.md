@@ -8,7 +8,7 @@
 
 **Tech Stack:** TypeScript, Express, React, Zustand, R2 presigning via `PresignServiceClient`
 
-**Design doc:** `docs/plans/2026-03-15-presigned-url-expiration-fix-design.md`
+**Design doc:** `doc/2026-03-15-presigned-url-expiration-fix-design.md`
 
 ---
 
