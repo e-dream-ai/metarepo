@@ -18,10 +18,15 @@ and most of the LOW ones. It confirmed them, and changed four things here: April
 are unreachable, N4 and N9 are narrower than first written, the Mac is also exposed to #3, and
 recommendations 1, 2 and 4 say more about where the fix goes.
 
-**Fixed since**, the same day, neither yet in a tagged release:
+**Fixed since**, the same day, none yet in a tagged release:
 
 - N2 in `550a9128` (client#958, issue client#957).
 - N1, with April's #3 and #10, in `59503cd9` (client#961, issue client#959).
+- N4 in `3280fafd` (client#963).
+- N3 in `bacb60e4` (client#962).
+
+N3 and N4 were built and tested on the Mac only, and the whole mock-server suite has not been
+run with them in.
 
 The verdict above counts the findings as they stood at the review.
 
@@ -63,8 +68,8 @@ Paths are relative to `client_generic/` unless they start with `cache/`.
 
 | # | Issue | Location | Introduced |
 |---|-------|----------|------------|
-| N3 | **Format-string bugs on untrusted data.** A string containing the raw server response, or the raw settings file, is passed as the printf format. A `%` in a malformed response can crash the client or leak stack contents into the log. A cached bad playlist would crash on every start. *Confirmed.* | `Common/JSONUtil.h:36`, `:48`; `TupleStorage/JSONStorage.cpp:49`; also `Networking/Networking.cpp:351` | Rewritten in `64b35219`, 2026-04-15; the flaw is older |
-| N4 | **Server uuids used in file paths without validation.** A uuid containing `../`, or an absolute path, writes or deletes `.json`, `.mp4` or `.tmp` files outside the cache. Missed by the April scan. At `:2176` the `playlist_` prefix rules out an absolute path, and on Mac and Linux `../` works only if a matching directory exists; Windows collapses `..` without looking, so it should work there. `:2302` has no such limit. *Confirmed: no location validates the uuid.* | `Networking/EDreamClient.cpp:2176`, `:2302`; `ContentDownloader/DreamDownloader.cpp:408-409`; `ContentDownloader/CacheManager.cpp:74`; `ContentDecoder/ContentDecoder.cpp:1947-1953` | Pre-dates April 2026 |
+| N3 | **Fixed in `bacb60e4` (client#962).** Eight log calls now pass `"%s"` and the text as its argument: the four listed here, plus a dream's md5 from the server (`ContentDownloader/DreamDownloader.cpp`) and the working folder's path logged at startup on each platform, which this review missed. Two more in `MSVC/DisplayDD.cpp` were left: the file is in no project. `format_string_test.py` serves a reply full of `%s` and `%n`; the unfixed Mac build aborts on it. Mac only so far. *As found:* **Format-string bugs on untrusted data.** A string containing the raw server response, or the raw settings file, is passed as the printf format. A `%` in a malformed response can crash the client or leak stack contents into the log. A cached bad playlist would crash on every start. *Confirmed.* | `Common/JSONUtil.h:36`, `:48`; `TupleStorage/JSONStorage.cpp:49`; also `Networking/Networking.cpp:351` | Rewritten in `64b35219`, 2026-04-15; the flaw is older |
+| N4 | **Fixed in `3280fafd` (client#963).** Only a UUID is taken as a dream or playlist id (`ClientIdentity::IsSafeId`), checked where ids arrive (server replies, cached records, the cache index, the `play_dream` and `play_playlist` events) and where they become a file name or a request URL. The ids also went into request URLs unchecked, which this review missed: `uuid_path_test.py` serves the id `../../../x`, and the unfixed client wrote `x.json` outside the content folder and asked for `/api/x/url`. This assumes every real id is a UUID; it has not been tried against the real server. Mac only so far. *As found:* **Server uuids used in file paths without validation.** A uuid containing `../`, or an absolute path, writes or deletes `.json`, `.mp4` or `.tmp` files outside the cache. Missed by the April scan. At `:2176` the `playlist_` prefix rules out an absolute path, and on Mac and Linux `../` works only if a matching directory exists; Windows collapses `..` without looking, so it should work there. `:2302` has no such limit. *Confirmed: no location validates the uuid.* | `Networking/EDreamClient.cpp:2176`, `:2302`; `ContentDownloader/DreamDownloader.cpp:408-409`; `ContentDownloader/CacheManager.cpp:74`; `ContentDecoder/ContentDecoder.cpp:1947-1953` | Pre-dates April 2026 |
 | N5 | **Elevated recursive delete of a user-creatable path.** The installer and uninstaller run `RMDir /r` on `%ProgramData%\Infinidream` as admin. A standard user can pre-create that path as a junction to get an elevated delete elsewhere. Whether NSIS follows the junction is untested. *Lines confirmed.* | `InstallerMSVC/nsis_installer.nsi:217`, `:318` | April 2026 |
 | N6 | **AppImage build downloads are unverified.** linuxdeploy and appimagetool come from mutable `continuous` release tags and are executed; the OpenSSL, curl and FFmpeg tarballs have no checksum. The pinned OpenSSL is 3.5.0, behind on patch releases. | `LinuxBuild/build_appimage.py:88-113`, `:164-200` | `3c93286e`, 2026-05-22 |
 | N7 | **Content-folder move can delete unrelated files.** `moveContent` removes `mp4/`, `json/` and three JSON files in the destination. The only guard looks for a lowercase `.mp4` directly in `<dest>/mp4`. A data-loss risk from the user's own choice of folder, not an attack. | `ContentDownloader/PathManager.cpp:286-295`, `:352-355` | `97d70cb4`, 2026-12-03 |
@@ -106,8 +111,8 @@ Paths are relative to `client_generic/` unless they start with `cache/`.
 
 1. ~~Validate `frontendUrl` (https only) in one place and replace `system()` on Linux with an argv-based spawn. Check it where it is used (`Client/client.h:2594`), not where it is parsed: it also comes from the cached JSON. This closes April's #3 and #10 and N1 together, on all three platforms.~~ Done in client#961. Links are not limited to infinidream hosts, which client#959 listed as optional.
 2. ~~Add an ownership check to `ChooseDataRoot` before client#902 ships in a release (N2).~~ Done in client#958, before any release with client#902: the client refuses a folder it doesn't own, since no other name under `/Users/Shared` is safe either.
-3. **Fix the format strings** by changing those calls to `g_Log->Error("%s", ...)` (N3).
-4. **Validate uuids** from the server and from the cached JSON, which is read back at startup (N4). `ClientIdentity::IsUuid` (`Common/ClientIdentity.h:74`) already does the check.
+3. ~~Fix the format strings by changing those calls to `g_Log->Error("%s", ...)` (N3).~~ Done in client#962, which found four more such calls.
+4. ~~Validate uuids from the server and from the cached JSON, which is read back at startup (N4). `ClientIdentity::IsUuid` (`Common/ClientIdentity.h:74`) already does the check.~~ Done in client#963, at both the points of arrival and of use.
 5. **Drop or guard the `%ProgramData%` delete** and qualify `taskkill` with `$SYSDIR` in the installer (N5, N10).
 6. **Pin and checksum the AppImage downloads**, and move OpenSSL to the current 3.5.x (N6).
 7. **Delete dead code** that still carries April findings: `RendererDD.cpp`, the `usleep` shim, `ProcessForker.h`. Fix or remove `CAlignedBuffer::Reallocate` and the mipmap path that is its only caller.
