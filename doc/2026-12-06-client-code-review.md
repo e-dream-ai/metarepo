@@ -11,7 +11,7 @@ security; this document covers correctness, robustness and performance.
 | Section | Date | Commit reviewed | Status |
 |---------|------|-----------------|--------|
 | [Windows](#windows) | 2026-12-06 | `d54cef1a` (#985) | Done |
-| [macOS](#macos) | | | To do |
+| [macOS](#macos) | 2026-12-06 | `3125eda4` (#982) | Done |
 | [Linux](#linux) | | | To do |
 | [Cross-platform](#cross-platform) | | | To do |
 
@@ -112,7 +112,98 @@ ownership of the ImGui dialogs, and a few small logic errors.
 
 ## macOS
 
-To do.
+**Date:** 2026-12-06
+**Commit reviewed:** client `master` at `3125eda4` (#982)
+**Scope:** macOS-only code: `MacBuild/*.mm`/`.h`/`.cpp`/`.inl` (`ESScreensaverView`, `ESWindow`,
+`ESConfiguration`, `ESScreensaver.cpp`, `PlatformUtils_Mac.mm`, `ScreensaverInstaller`,
+`ScreensaverHelper.swift`, `FirstTimeSetupManager`, `First startup/*`, `MagicLinkAuthAlertsApple.inl`,
+`KeysHelpApple.inl`), `DisplayOutput/Metal/*` and `MetalShaders.metal`, the plists and entitlements,
+and a skim of `Client/client_mac.h`. Vendored Syphon and the imgui examples were left out.
+**Method:** A read-only review of about 7k lines, done in about 10 minutes by three parallel
+reviewers (one on the core view, window and platform code, one on Metal and the installer, one on
+the settings and first-run UI). Findings under "Confirmed" were checked against the code; those
+under "Likely" come from one reviewer's report and were only partly checked. Nothing was built or
+run for this review.
+**Verdict:** The code is ARC throughout, network calls run off the main thread with results posted
+back to it, and long-lived observers use weak references. The real bugs cluster in the Metal video
+path (colour conversion, texture-cache handling, drawables), a blocking reachability check on the
+render thread, a power assertion leaked by going fullscreen, and sign-in replies that arrive after
+their window is gone.
+
+### Confirmed: worth fixing
+
+| # | Issue | Location |
+|---|-------|----------|
+| M1 | **The YUV-to-RGB gamut step is computed in place.** The line that sets `rgba.x` overwrites it, and the next two lines read the new `rgba.x` (and new `rgba.y`) instead of the originals, so green and blue are wrong on every video pixel. The coefficients also look like a BT.2020→BT.709 matrix applied to gamma-encoded BT.709 video, the shader always assumes limited range, and the sampler uses `address::repeat`, so linear filtering pulls the opposite edge into the border. Compare against a reference player before and after fixing. | `DisplayOutput/Metal/MetalShaders.metal:77-92` |
+| M2 | **A synchronous, leaking reachability check runs on the render thread every 0.5 s.** `IsInternetReachable` creates an `SCNetworkReachabilityRef` for `www.apple.com` and never releases it: about 170k leaked objects a day. A hostname target can block while DNS resolves, and it is called from `RefreshConnectivityState` (via `Update`/`DoFrame`), so a flaky network stalls frames. It also runs on the quit path. The API is deprecated in macOS 14. Fix: an `NWPathMonitor` that updates an atomic flag. | `PlatformUtils_Mac.mm:27-51`; `client.h:703, 1115`; `ProgressiveHttpStream.cpp:437` |
+| M3 | **Going fullscreen leaks a power assertion, so the display may never sleep again.** `windowWillEnterFullScreen:` loops over `s_ExtraWindows`, which contains `self`, and calls `toggleFullScreen:` again while `mIsFullScreen` is still NO. That creates a second pair of `IOPMAssertionCreateWithName` assertions, overwriting the IDs of the first pair, which is never released. On exit the same IDs are released twice. Fix: create and release the assertions in `windowDidEnterFullScreen:`/`windowDidExitFullScreen:`, and drop the loop (`newWindow:` is dead code, see below). | `ESWindow.mm:175-245` |
+| M4 | **A failed YUV texture creation crashes on uninitialised pointers.** `GetYUVMetalTextures` ignores both results of `CreateMetalTextureFromDecoderFrame` (and a null `GetPixelBuffer()`) and always returns true. `yTextureRef`/`uvTextureRef` are then garbage, go to `CVMetalTextureGetTexture`, are pushed into `metalTexturesUsed`, and are `CVBufferRelease`d in the completion handler. | `RendererMetal.mm:603-609, 643-650` |
+| M5 | **`CVMetalTextureCacheFlush` is never called**, so the cache's IOSurface-backed textures are never purged during long screensaver sessions. Apple recommends flushing once per frame. | `DisplayOutput/Metal/` (no call anywhere) |
+| M6 | **The screensaver can present a drawable it already presented.** When `nextDrawable` returns nil, `_currentDrawable` keeps last frame's drawable, so the `!colorTexture` skip in `BeginFrame` never fires for the saver. Holding the drawable in an ivar across frames also shrinks the pool of three, which makes the nil returns more likely. Fix: clear `_currentDrawable` after each frame. | `ESMetalView.m:75-85`; `RendererMetal.mm:361` |
+| M7 | **`GetAppPath()` can crash.** `CFStringGetCStringPtr` may return NULL depending on the string's internal storage (for example, a non-ASCII path), and `std::string(NULL)` crashes. Use `CFStringGetCString` with a buffer, or `fileSystemRepresentation`. Mac doesn't call it today, but it is a shared API. | `PlatformUtils_Mac.mm:185-194` |
+| M8 | **The screensaver's SIGSEGV handler can hang the process.** It calls `g_Log->Info` and `exit(0)` inside a signal handler, and neither is async-signal-safe. `exit` also runs the `ESLogExitTiming` atexit handler, which logs and `usleep`s. A fault while the log mutex is held deadlocks `legacyScreenSaver`. It also turns crashes into clean exits that never reach a crash report. `SIGKILL` in the check can't be caught. | `ESScreensaverView.mm:732-740, 801` |
+| M9 | **`NSAssert(err == nil, @"%@", error)` names `error`, but the local is `err`.** If the assert fires, it formats the wrong symbol. Separately, `ASSERT(device = …)` and `ASSERT(commandQueue = …)` hide assignments inside an assert macro. That is fine with today's `base.h`, but fragile. | `RendererMetal.mm:132, 137, 147` |
+| M10 | **Settings can be closed while a sign-in request is running.** `ok:` and `cancel:` (and the Escape monitor, which goes through `cancel:`) don't check `m_authBusy`. Press Send code, then Esc: the sheet closes, and the reply later attaches an alert sheet to a window that is no longer shown. Fix: add `|| m_authBusy` to both guards. | `ESConfiguration.mm:48-59, 453-458, 568, 1048-1062` |
+| M11 | **Mouse-move monitors pile up.** `SetOnMouseMovedCallback` adds an `NSEvent` local monitor on every `Startup()` and discards the returned token, so each engine restart (settings sheet, sign-in, skip) adds another monitor and another `CDelayedDispatch`. | `PlatformUtils_Mac.mm:134-150`; `client.h:1042-1063` |
+| M12 | **Re-signing in with different capitalisation counts as an account change** and restarts the app (`isEqualToString:` is case-sensitive). Same bug as W20's second half. | `ESConfiguration.mm:1134-1136` |
+| M13 | **Screensaver frame pacing is an `NSTimer` on the main run loop.** It isn't synced to vsync, it drifts, and it doesn't fire in tracking run-loop modes. `setPreferredFramesPerSecond:0` divides by zero. The timer also retains the view, which leaks unless `stopRedrawTimer` is called. Fix: `NSView.displayLink` (macOS 14) or `CVDisplayLink`. | `ESMetalView.m:30-50` |
+| M14 | **Retina scale comes from `[NSScreen mainScreen]`**, not the window's screen, so with mixed-DPI displays the saver on the other display gets a drawable at half or double resolution. The drawable size only updates in `viewDidEndLiveResize`, which callers must invoke by hand after a programmatic resize. | `ESMetalView.m:23, 71-72`; `ESScreensaverView.mm:437` |
+
+### Likely: verify before fixing
+
+| # | Issue | Location |
+|---|-------|----------|
+| M15 | **Setup wizard replies can arrive after Skip.** Skip stays enabled during requests (its hiding is commented out "to prevent crash"). After Skip, `handleSheetCompletion` frees the controller and `self.view.window` is nil: a failure falls back to an app-modal `runModal` over the player, and a success runs `DidSignIn()` after the player already restarted as a cancelled setup. Fix: disable Skip during a request, or check `self.view.window` in the reply block. | `StartupWindowController.mm:60-61`; `CodeStepViewController.mm:283-308`; `EmailStepViewController.mm:120-135` |
+| M16 | **Flat textures are created once at their first size and format.** A later `Upload` with another size does an out-of-bounds `replaceRegion`. `eImage_RGB8` maps to `RGBA8Unorm` with 3-byte pixels (as W17 on Windows), unsupported formats create a nil texture, and `replaceRegion` writes to a texture a frame in flight may still sample. | `TextureFlatMetal.mm:98, 128-156` |
+| M17 | **The screensaver installer compares `CFBundleShortVersionString` only**, so a same-version rebuild never replaces the installed saver, and an unreadable plist means it never updates. It removes the old bundle and then copies, which isn't atomic: a failed copy leaves no saver installed. Fix: copy to a temp folder alongside, then `replaceItemAtURL:`. | `ScreensaverInstaller.mm:106-169` |
+| M18 | **`EndFrame` leaks a semaphore slot if encoder creation failed.** `BeginFrame` returns true with a nil encoder, and `EndFrame`'s early return neither commits nor signals `inFlightSemaphore`, nor releases that slot's CVMetalTextureRefs. Three such frames and `BeginFrame` blocks forever. Rare. | `RendererMetal.mm:301, 375-378, 463-473` |
+| M19 | **The settings move-progress timer can't be cancelled.** It isn't stored, holds `self`, `panel` and `bar` strongly, and stops only when the move finishes. A mover stuck on a stalled network volume keeps it ticking every 0.1 s forever. | `ESConfiguration.mm:380-406` |
+| M20 | **`showFirstTimeSetupIfNeeded` runs on the auth thread** and reads settings there. If no window is visible yet, the wizard is skipped with a warning and never retried (`shownSettingsOnce` is already set). A second call would replace a controller whose sheet is still showing. | `FirstTimeSetupManager.mm:30-63`; `EDreamClient.cpp:973` |
+| M21 | **`CopyDLBundle_ex` loops forever with no enclosing bundle**, because `dirname("/")` is `"/"` and the loop only stops at `"."`. It also casts away `const` on `dli_fname` and uses the non-reentrant `dirname`. `[NSBundle bundleForClass:]`, already used elsewhere, replaces it. | `ESScreensaver.cpp:13-53` |
+| M22 | **Small crashes on bad input.** `GetFlockSizeBytes` does `substr(size()-1)` on a possibly empty path, which throws. `GetDictValue` passes a possibly nil `NSData` to `JSONObjectWithData:` (throws if `BuildData.json` is missing), checks `error` instead of the return value, and initialises its static `dict` without a lock. `PathString` returns nil for non-UTF-8 bytes (possible on SMB volumes), and a nil in an `@[…]` literal throws. `GetAppVersion` builds a `std::string` from a possibly nil `UTF8String`. | `ESScreensaver.cpp:317-322`; `PlatformUtils_Mac.mm:53-89`; `ESConfiguration.mm:101-104, 170-173` |
+| M23 | **YUV and RGB textures can overwrite each other's slots.** RGB textures bind at index `i`, YUV at `i*2` and `i*2+1`, so mixing the two across texture units collides. | `RendererMetal.mm:653, 671` |
+
+### Best-practice nits
+
+- **Dead, dangerous code:** an `NSURLConnection` challenge handler trusts any server certificate and answers the challenge twice. Nothing creates an `NSURLConnection`. Delete it with `m_httpData` and `m_checkTimer`. (`ESConfiguration.mm:746-809`)
+- **Dead code:** `newWindow:`, `blackScreensExcept:`, `unblackScreens` and `fadeWindow:` are unused. If revived, `newWindow:` starts a second view whose window close tears down the shared engine, and windows created with `alloc`/`init` are released on close while still held in `s_ExtraWindows`. (`ESWindow.mm:261-347, 540-554`)
+- **Sparkle internals:** hiding Skip uses private KVC (`activeUpdateAlert`), matches the English title "Skip", and sets `allowsSkippingUpdates` through `setValue:forKey:`. All three are fragile across Sparkle versions and languages. `checkForUpdatesInBackground` right after starting the updater is discouraged; the updater runs its own schedule. The `DEBUG` feed fallback points a Debug prod build at the stage appcast. (`ESScreensaverView.mm:129-164, 1300-1304, 1339-1379`)
+- **Duplicated layout logic:** the aspect-ratio and rotation box is computed in `_setVideoRectForSize:` and again in `windowDidResize` (with a different threshold and no zero-height check), and again in `ESWindow`. (`ESScreensaverView.mm:191-217, 1079-1132`; `ESWindow.mm:179-205, 416-428, 442-459`)
+- **Cursor hide/unhide is unbalanced:** `stopAnimation` calls `[NSCursor unhide]` unconditionally and again when `m_isHidden`, and every view unhides though only one hid. (`ESScreensaverView.mm:640, 688-689`)
+- **Deprecated APIs:** `NSOKButton` (`ESConfiguration.mm:988, 1005`); `[NSApp endSheet:]` (`ESConfiguration.mm:58, 77, 445, 457`; `ESScreensaverView.mm:1265`); the wizard already uses `sheetParent endSheet:`. `NSAnimationNonblockingThreaded` animates windows off the main thread (`ESWindow.mm:342`). OpenSSL 1.x `MD5_*`, read in 1 KB chunks, which is slow for large videos (`PlatformUtils_Mac.mm:227-254`). `<GLUT/glut.h>` and `<OpenGL/OpenGL.h>` are included but unused (`ESScreensaver.cpp:8-9`; `ESScreensaverView.mm:1`).
+- **KVO** on `effectiveAppearance` uses a nil context and never calls `super` for other keys. Override `viewDidChangeEffectiveAppearance` instead. (`StartupWindowController.mm:58, 76`)
+- **`keyDown:` builds a `std::map` on every keypress**; make it `static const`. (`ESScreensaverView.mm:1184`)
+- **`awakeFromNib` centres the window** using the main screen's size but not its origin, which can misplace it on multi-monitor setups. Use `[self center]`. (`ESWindow.mm:73-75`)
+- **`Cmd-W` is handled in `performKeyEquivalent:`** rather than a menu item, and also matches Cmd-Shift-W and Cmd-Option-W. (`ESWindow.mm:491-500`)
+- **Web links are hard-coded three times** with an `#ifdef STAGE` each. (`ESWindow.mm:556-581`)
+- **The wizard doesn't trim the email**, so a pasted trailing space leaves Send code greyed out with no explanation. Settings trims it. Same as the Windows nit. (`EmailStepViewController.mm:83-98`)
+- **The cache size field** uses `intValue` with no number formatter, so negative values and `1,000` are accepted. (`ESConfiguration.mm:240, 343, 918`)
+- **`%ld` with a `size_t`.** Use `%zu`. (`ESConfiguration.mm:634`)
+- **`KeysHelp_Build` runs once in `viewDidLayout`**, guarded by `subviews.count`, so a first layout at zero size is never rebuilt. (`TipsStepViewController.mm:27-30`)
+- **Accessibility:** the red/yellow/green `loginStatusImage` has no label, so VoiceOver reads only "image". The code field needs a label such as "6-digit code".
+- **No colour space** is set on the `CAMetalLayer`/`MTKView`, so there is no colour matching on P3 displays. `ShaderMetal.mm` hard-codes `BGRA8Unorm`, while the Syphon texture follows `colorPixelFormat`.
+- **The renderer destructor** waits at most 500 ms for frames in flight. After a timeout, pending CVMetalTextureRefs leak. (`RendererMetal.mm:112-115`)
+- **`ScreensaverHelper.swift`** marks a singleton `nonisolated(unsafe)` whose `PaperSaver` is called from both the main thread and a detached `Task`.
+- **Entitlements and plists:** the `mach-lookup` temporary exceptions for Sparkle (and `SUEnableInstallerLauncherService`) only matter in a sandbox, and the app isn't sandboxed. `Screensaver-Info.plist` still has ATS insecure-HTTP exceptions for electricsheep.org and sheepserver.net. Both plists have `UIAppFonts` (an iOS key) and an empty `ATSApplicationFontsPath`. `LSMinimumSystemVersionByArchitecture` lists only x86_64.
+
+### Looked fine
+
+- ARC is on for every Objective-C file. The occlusion timer and `NSWorkspace`/distributed observers are removed on stop, and the Sparkle skip-button block and occlusion timer use weak references.
+- Network and auth calls run off the main thread and post their results to the main queue. `QuitCallback` and `ShowPreferencesCallback` hop to the main queue.
+- `OpenURLExternally` allows only http(s) (#959).
+- A missing Metal device is handled in both the app and the saver (#929). `BeginFrame` signals the semaphore on its skip paths.
+- The screensaver lifecycle workarounds (instance lock, ghost instances, the orphan watchdog, the shared-engine refcount, the exit hold after `willstop`) are documented with issue numbers and look consistent with each other.
+- `_updateDisplayRefreshRate` releases its `CGDisplayModeRef`. The nil-screen fallback for secondary displays is careful.
+- The About panel and the Syphon occlusion clock (App Nap activity begun and ended in pairs) look correct.
+
+### Suggested order
+
+1. M1 (colour): check visually against a reference player, then fix the in-place math and choose the right matrix.
+2. M2 (reachability) and M3 (power assertion): small fixes that affect every session.
+3. M4, M5 and M6 (the YUV, texture-cache and drawable handling in the Metal path).
+4. M10 and M15 (sign-in replies after the window is gone), together with W2 and W5 on Windows.
+5. M8 (signal handler) and M13/M14 (saver pacing and Retina scale).
+6. Delete the dead `NSURLConnection` handler and the unused `ESWindow` code.
 
 ---
 
