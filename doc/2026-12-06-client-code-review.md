@@ -12,8 +12,8 @@ security; this document covers correctness, robustness and performance.
 |---------|------|-----------------|--------|
 | [Windows](#windows) | 2026-12-06 | `d54cef1a` (#985) | Done |
 | [macOS](#macos) | 2026-12-06 | `3125eda4` (#982) | Done |
-| [Linux](#linux) | | | To do |
-| [Cross-platform](#cross-platform) | | | To do |
+| [Linux](#linux) | 2026-12-06 | `3125eda4` (#982) | Done |
+| [Cross-platform](#cross-platform) | 2026-12-06 | `3125eda4` (#982) | Done |
 
 ---
 
@@ -28,7 +28,8 @@ of `Client/main.cpp` and `Client/client.h`, `MSVC/PlatformUtils_win.cpp`, `MSVC/
 and the `_WIN32` blocks in shared code.
 **Method:** A read-only review of about 12k lines, done in about 10 minutes by four parallel
 reviewers. The top findings were then checked against the code. Nothing was built or run for this
-review.
+review. W23-W29 come from a second pass at `3125eda4`, made with the Linux and cross-platform
+sections (one reviewer on D3D11, one on the Win32 client, dialogs and build scripts).
 **Verdict:** Most of the code is sound. The real bugs cluster around GPU device loss, thread
 ownership of the ImGui dialogs, and a few small logic errors.
 
@@ -48,6 +49,7 @@ ownership of the ImGui dialogs, and a few small logic errors.
 | W9 | **A failed resize leaves nothing to draw into.** The early returns after `ResizeBuffers`, `GetBuffer` or `CreateRenderTargetView` fail come after the display's and the renderer's targets were released. Nothing rebuilds them until a later `WM_SIZE` arrives with a different size. | `DisplayDX11.cpp:1475-1499` |
 | W10 | **The `/p` preview pump can spin.** `GetMessageW`'s -1 return is not handled. If Screen Saver Settings destroys the preview child before the pump clears, `GetMessageW` returns -1 forever and the process runs at 100% CPU. | `DisplayDX11.cpp:1873-1879` |
 | W11 | **F11 out of a fullscreen start can put the window off-screen.** With no saved windowed rect, `SetFullscreen(false)` passes `CW_USEDEFAULT` (INT_MIN) as x and y to `SetWindowPos`, which does not accept it. The saved style can also keep `WS_MAXIMIZE` while a fixed rect is restored. | `DisplayDX11.cpp:2207-2216` |
+| W23 | **The release script's "never replace a final exe" guard fails open.** It runs only when `gh release view` succeeds. On an auth hiccup, a rate limit or a network error it is skipped, and `gh release upload --clobber` runs, which can replace an exe whose sha256 winget and Homebrew have pinned. Fix: exit unless the error says the release doesn't exist, and drop `--clobber` for final releases. | `WinBuild/release.py:424-441` |
 
 ### Likely: verify before fixing
 
@@ -56,14 +58,20 @@ ownership of the ImGui dialogs, and a few small logic errors.
 | W12 | **`SCRNSAVE.EXE` is written as a long, unquoted path**, and the command-line parser treats the first space as the end of argv[0] unless the line starts with a quote. If Windows starts an install under `Program Files` without quotes, `m_ScrMode` stays `eNone` and the saver silently doesn't run. Check the log of one such install. Fix: write `GetShortPathName` (which is what Control Panel stores), and parse with `CommandLineToArgvW`. | `ScreensaverInstallerWin32.cpp:57-85`; `client_win32.h:245-262` |
 | W13 | **Paths use the ANSI APIs** (`SHGetFolderPathA`, `GetDiskFreeSpaceExA`, `std::ifstream` in the MD5 code, `GetAppPath`), and the manifest has no `activeCodePage=UTF-8`. A profile name outside the system code page comes back with `?`, so the data folder can't be created. Cheapest fix: add `<activeCodePage>UTF-8</activeCodePage>` to the manifest. | `client_win32.h:394-404`; `dpi-aware.manifest` |
 | W14 | **The saver starts at least 1 s late while the app is open.** `WaitForParentPID` can't open winlogon or the control-panel host, so it does `Sleep(1000)` and tries again. Its legacy `es.scr`/`es.exe` check never matches `infinidream.*`, so the logic looks safe to delete. | `MonoInstance.h:96-111` |
-| W15 | **GPU % is always -1 on non-English Windows.** `PdhEnumObjectItemsW(L"GPU Engine")` takes the localized object name. It also enumerates every GPU engine instance every 15 s on the render path, which can take 10-100 ms. | `cpu_usage_win32.h:70` |
+| W15 | **GPU % is always -1 on non-English Windows.** `PdhEnumObjectItemsW(L"GPU Engine")` takes the localized object name. It also enumerates every GPU engine instance every 15 s on the render path, which can take 10-100 ms, whether or not the HUD is showing. After a failed rebuild (VMs, RDP, no GPU counters) the time isn't updated, so it enumerates every second. | `cpu_usage_win32.h:70, 241-251`; `client.h:716` |
 | W16 | **`ResizeSwapChain` doesn't take `GetD3D11ImmediateContextMutex()`** while it runs `ClearState`/`Flush`/`ResizeBuffers`/`OMSetRenderTargets` on the shared immediate context. The decoder (and FFmpeg's `lock_ctx`), Spout and the renderer all take it. `SetMultithreadProtected` only makes single calls atomic. | `DisplayDX11.cpp:1465-1505` |
-| W17 | **RGB8 and I8 images upload with the wrong layout.** `eImage_RGB8` maps to `R8G8B8A8_UNORM`, but each row copies width×3 bytes, so a PNG without alpha draws as garbage and a grey PNG draws red only. Nothing hits this today. | `TextureFlatDX11.cpp:42-54, 162`; `LoadPNG.cpp:143` |
+| W17 | **RGB8 and I8 images upload with the wrong layout.** `eImage_RGB8` maps to `R8G8B8A8_UNORM`, but each row copies width×3 bytes, so a PNG without alpha draws as garbage and a grey PNG draws red only. Nothing hits this today. Same bug as M16 and L18. | `TextureFlatDX11.cpp:42-54, 162`; `LoadPNG.cpp:143` |
 | W18 | **YUV state sticks on a reused texture.** `Upload` doesn't clear `TEXTURE_YUV`, `m_srvY`/`m_srvUV` or `m_spBoundFrame`. After a hardware-to-software fallback, the old NV12 surface stays bound (a stale frame) and a decoder pool surface stays alive. | `TextureFlatDX11.cpp:66-183` |
 | W19 | **The window outlives its C++ object.** The `CDisplayDX11` destructor neither destroys the window nor clears `GWLP_USERDATA`, so a late `WM_SETTINGCHANGE`, `WM_SIZE` or `WM_TIMER` would dereference a freed object. | `DisplayDX11.cpp:651-660, 699-705` |
 | W20 | **Account-change detection is wrong in both directions.** `g_hasPreviousLoginEmail` is cleared on every Settings open, so sign out → close → reopen → sign in as someone else doesn't restart the app. And the `strcmp` is case-sensitive, so `Foo@x.com` after `foo@x.com` forces a spurious exit. | `CommonSettingsState.inl:90-91`; `SettingsDialogWin32.cpp:656` |
 | W21 | **The "Account Change Detected" box** is `MessageBoxA(nullptr, …)` followed by `std::exit(0)` inside an open ImGui frame. With no owner, dragging the main window enters the size-move loop, whose timer re-enters `ImGui::NewFrame`. `std::exit` also runs static destructors while detached threads are still alive. Fix: pass the owner HWND and post a quit message. | `SettingsDialogWin32.cpp:663-667` |
 | W22 | **The content folder path can be truncated.** It goes into a 512-byte `strncpy`, possibly cut mid UTF-8 sequence. | `CommonPathDialogs.inl:302` |
+| W24 | **A resize leaves the renderer's state caches stale, and messages are pumped mid-frame.** `ClearState()` unbinds shaders, textures and constant buffers, but CRenderer still thinks they are bound (`m_spActiveShader`, the uniforms' `m_bDirty`), so `Apply` skips rebinding and the video quad can be skipped or black until the shader changes. Separately, `Update()` pumps messages between the HUD and `EndFrame`. A size-move or menu `WM_TIMER` then runs a nested frame, and a `WM_SIZE` there resizes the back buffer the outer frame drew into, so a garbage or black frame flashes after a resize. Fix: unbind only the render targets, and pump at a frame boundary. | `DisplayDX11.cpp:911-919, 1466, 1913-1919`; `client.h:2273` |
+| W25 | **A silent winget upgrade can install a second copy.** `InstallDirRegKey HKLM …App Paths\infinidream.exe` is read before `.onInit` runs `SetRegView 64`, so it reads the 32-bit view and finds nothing. A custom install folder is ignored, a new copy goes into Program Files, and the old one is orphaned. Fix: read `Software\Infinidream\InstallDir` in `.onInit` after `SetRegView 64`. | `nsis_installer.nsi:42, 137` |
+| W26 | **The preview and config modes hold the single-instance mutex.** `CMonoInstance` takes it in the constructor in every mode, so while Screen Saver Settings shows our preview, starting the app finds it taken and runs offline in busy mode. Fix: take it only after parsing, and never for `/p` or `/c`. | `client_win32.h:224, 424-439` |
+| W27 | **Settings can open on top of the first-run wizard.** `OnShowPreferencesRequested` doesn't check `FirstTimeSetupWin32_IsWizardVisible()` (About does). Both ImGui contexts then take the same keys, and closing Settings unpauses the player and downloader under the wizard. | `SettingsDialogWin32.cpp:262-269`; `AboutDialogWin32.cpp:561` |
+| W28 | **The decoder's D3D11 copy wait has no timeout.** `while (GetData(...) != S_OK \|\| !done) sleep` spins forever on `DXGI_ERROR_DEVICE_REMOVED` while holding the frame-queue mutex and the immediate-context mutex, so the render thread blocks and `Stop()`'s join never returns. Compounds W1. Fix: break on any failed HRESULT other than `S_FALSE`, and cap the wait. | `ContentDecoder.cpp:1622` |
+| W29 | **The D3D11VA frame pool is fixed at 32.** Queue high-water (21 at the default BufferLength 25), plus the DPB (up to 16), plus about 4 held by the cubic frame display, can exceed it. High-reference HEVC or a larger BufferLength then drops frames. The comment's "~16 frame-queue slots" is out of date. | `ContentDecoder.cpp:497` |
 
 ### Best-practice nits
 
@@ -86,6 +94,8 @@ ownership of the ImGui dialogs, and a few small logic errors.
 - 16-bit text indices cap a text batch at about 2730 glyphs, and anything past that is silently dropped. (`RendererDX11.cpp:2204-2216`)
 - The "no vertex shader bound" early return skips restoring the viewport and shader. (`RendererDX11.cpp:2803`)
 - The wizard saves the email untrimmed. Settings trims it. (`FirstTimeSetupWin32.cpp:~1024`)
+- The Settings and About fonts are hard-coded to `C:\Windows\Fonts\…`. With Windows on another drive, ImGui falls back to 13 px ProggyClean. The wizard already uses `GetWindowsDirectoryA`. (`SettingsDialogWin32.cpp:478-504`; `AboutDialogWin32.cpp:~331`)
+- `EndFrame` holds the context mutex across `Present`, which can block at interval 1 and stall the decoder threads that share the lock. (`RendererDX11.cpp:1737, 2072`)
 
 ### Looked fine
 
@@ -107,6 +117,7 @@ ownership of the ImGui dialogs, and a few small logic errors.
 3. W1 (device-loss recovery). At minimum, quit or restart cleanly instead of spinning.
 4. W6 and W7 (per-frame allocation and the shader map that only grows).
 5. W12: confirm with a `Program Files` install, then fix if needed.
+6. W23 (the release script's guard) and W25 (the installer's upgrade folder), before the next release.
 
 ---
 
@@ -123,7 +134,8 @@ and a skim of `Client/client_mac.h`. Vendored Syphon and the imgui examples were
 reviewers (one on the core view, window and platform code, one on Metal and the installer, one on
 the settings and first-run UI). Findings under "Confirmed" were checked against the code; those
 under "Likely" come from one reviewer's report and were only partly checked. Nothing was built or
-run for this review.
+run for this review. M24-M29 come from a second pass by one reviewer, made with the Linux and
+cross-platform sections.
 **Verdict:** The code is ARC throughout, network calls run off the main thread with results posted
 back to it, and long-lived observers use weak references. The real bugs cluster in the Metal video
 path (colour conversion, texture-cache handling, drawables), a blocking reachability check on the
@@ -142,7 +154,7 @@ their window is gone.
 | M6 | **The screensaver can present a drawable it already presented.** When `nextDrawable` returns nil, `_currentDrawable` keeps last frame's drawable, so the `!colorTexture` skip in `BeginFrame` never fires for the saver. Holding the drawable in an ivar across frames also shrinks the pool of three, which makes the nil returns more likely. Fix: clear `_currentDrawable` after each frame. | `ESMetalView.m:75-85`; `RendererMetal.mm:361` |
 | M7 | **`GetAppPath()` can crash.** `CFStringGetCStringPtr` may return NULL depending on the string's internal storage (for example, a non-ASCII path), and `std::string(NULL)` crashes. Use `CFStringGetCString` with a buffer, or `fileSystemRepresentation`. Mac doesn't call it today, but it is a shared API. | `PlatformUtils_Mac.mm:185-194` |
 | M8 | **The screensaver's SIGSEGV handler can hang the process.** It calls `g_Log->Info` and `exit(0)` inside a signal handler, and neither is async-signal-safe. `exit` also runs the `ESLogExitTiming` atexit handler, which logs and `usleep`s. A fault while the log mutex is held deadlocks `legacyScreenSaver`. It also turns crashes into clean exits that never reach a crash report. `SIGKILL` in the check can't be caught. | `ESScreensaverView.mm:732-740, 801` |
-| M9 | **`NSAssert(err == nil, @"%@", error)` names `error`, but the local is `err`.** If the assert fires, it formats the wrong symbol. Separately, `ASSERT(device = …)` and `ASSERT(commandQueue = …)` hide assignments inside an assert macro. That is fine with today's `base.h`, but fragile. | `RendererMetal.mm:132, 137, 147` |
+| M9 | **`NSAssert(err == nil, @"%@", error)` names `error`, but the local is `err`.** If the assert fires, it formats the wrong symbol. Separately, `ASSERT(device = …)` and `ASSERT(commandQueue = …)` hide assignments inside an assert macro. That is fine with today's `base.h`, but fragile. The `newLibraryWithFile:` result is checked only by `ASSERT`, so a missing `default.metallib` in a Release build gives nil pipelines and a black screen with no log line. | `RendererMetal.mm:132, 137, 142-148` |
 | M10 | **Settings can be closed while a sign-in request is running.** `ok:` and `cancel:` (and the Escape monitor, which goes through `cancel:`) don't check `m_authBusy`. Press Send code, then Esc: the sheet closes, and the reply later attaches an alert sheet to a window that is no longer shown. Fix: add `|| m_authBusy` to both guards. | `ESConfiguration.mm:48-59, 453-458, 568, 1048-1062` |
 | M11 | **Mouse-move monitors pile up.** `SetOnMouseMovedCallback` adds an `NSEvent` local monitor on every `Startup()` and discards the returned token, so each engine restart (settings sheet, sign-in, skip) adds another monitor and another `CDelayedDispatch`. | `PlatformUtils_Mac.mm:134-150`; `client.h:1042-1063` |
 | M12 | **Re-signing in with different capitalisation counts as an account change** and restarts the app (`isEqualToString:` is case-sensitive). Same bug as W20's second half. | `ESConfiguration.mm:1134-1136` |
@@ -162,6 +174,12 @@ their window is gone.
 | M21 | **`CopyDLBundle_ex` loops forever with no enclosing bundle**, because `dirname("/")` is `"/"` and the loop only stops at `"."`. It also casts away `const` on `dli_fname` and uses the non-reentrant `dirname`. `[NSBundle bundleForClass:]`, already used elsewhere, replaces it. | `ESScreensaver.cpp:13-53` |
 | M22 | **Small crashes on bad input.** `GetFlockSizeBytes` does `substr(size()-1)` on a possibly empty path, which throws. `GetDictValue` passes a possibly nil `NSData` to `JSONObjectWithData:` (throws if `BuildData.json` is missing), checks `error` instead of the return value, and initialises its static `dict` without a lock. `PathString` returns nil for non-UTF-8 bytes (possible on SMB volumes), and a nil in an `@[…]` literal throws. `GetAppVersion` builds a `std::string` from a possibly nil `UTF8String`. | `ESScreensaver.cpp:317-322`; `PlatformUtils_Mac.mm:53-89`; `ESConfiguration.mm:101-104, 170-173` |
 | M23 | **YUV and RGB textures can overwrite each other's slots.** RGB textures bind at index `i`, YUV at `i*2` and `i*2+1`, so mixing the two across texture units collides. | `RendererMetal.mm:653, 671` |
+| M24 | **A saver view that is stopped and started again freezes or stays black.** `stopAnimation` invalidates the redraw timer, and `startAnimation` on the same view doesn't recreate the view, so the timer restarts only if `preferredFramesPerSecond` changes. When it was the last view, `m_graphicsContextAdded` also stays YES after `ESScreensaver_Deinit`, so the restarted engine has no display. | `ESScreensaverView.mm:363-364, 515, 575-579, 641`; `ESMetalView.m:43-60` |
+| M25 | **The defaults for Preserve Aspect Ratio disagree.** Settings loads `preserve_AR` with default false. `ESScreensaverView` and `ESWindow` use true, and the shared `FrameDisplay.h:135` uses false. On a fresh install the view is boxed to 16:9 while the checkbox shows off, and pressing OK writes false and changes the layout. Use one constant. | `ESConfiguration.mm:815`; `ESScreensaverView.mm:202, 1097`; `ESWindow.mm:179, 416, 445` |
+| M26 | **`release.py` publishes the appcast before checking the release.** The appcast is built from the local DMG and pushed before anything compares it with the GitHub asset (that only happens in the Homebrew step), so a DMG rebuilt after upload gives a signature Sparkle rejects. A missing EdDSA signature is only a warning, and the "Windows exe uploaded" check comes last. When the bundle's `CFBundleVersion` differs from `-v`, the script rewrites `<sparkle:version>` instead of failing, so users can be offered the same update over and over. | `MacBuild/release.py:157-181, 382-394, 559, 636-653` |
+| M27 | **Each full-screen saver view creates its own `SPUUpdater`.** Views that stop while others run never tear theirs down, and the last one clears only its own, so the leftover updaters keep scheduled checks (and the process) alive. Use one process-wide updater. | `ESScreensaverView.mm:113-145, 660-680, 874-884` |
+| M28 | **NULL CF results crash `client_mac.h`.** `CFStringGetCString` gets a NULL when `CFBundleShortVersionString` is missing. `GetBundleVersion` returns a dictionary value after `CFRelease(bundle)`. `GetACLineStatus` passes possibly-NULL power-source results to `CFArrayGetCount`. | `client_mac.h:122-131, 373-386, 549-554` |
+| M29 | **The screensaver's forced exit runs destructors under live threads.** `ForceExitProcess()` uses `exit(0)` in the `SCREEN_SAVER` build, and the 200 ms watchdog calls it from a detached thread while `Shutdown()` is still running on the main thread. The comment says this is deliberate, so that destructors run, but that is the #918 crash pattern (static destructors under live threads). Related to M8. | `client.h:101-111, 1103-1122` |
 
 ### Best-practice nits
 
@@ -204,15 +222,230 @@ their window is gone.
 4. M10 and M15 (sign-in replies after the window is gone), together with W2 and W5 on Windows.
 5. M8 (signal handler) and M13/M14 (saver pacing and Retina scale).
 6. Delete the dead `NSURLConnection` handler and the unused `ESWindow` code.
+7. M26 (check the release before publishing the appcast), before the next release.
 
 ---
 
 ## Linux
 
-To do.
+**Date:** 2026-12-06
+**Commit reviewed:** client `master` at `3125eda4` (#982)
+**Scope:** Linux-only code: `DisplayOutput/Vulkan/*` (window, renderer, textures, shaders, fonts),
+`Client/client_linux.h`, `LinuxBuild/PlatformUtils_Linux.cpp`, `Client/cpu_usage_linux.h`,
+`Client/ImGuiKeyFeedLinux.h`, `Client/DialogImageLinux.h`, `Client/ThemeLinux.cpp`, the Vulkan ImGui
+dialogs (`FirstTimeSetupVulkan.cpp`, `SettingsDialogVulkan*`), `LinuxBuild/glibc_compat.c`,
+`CMakeLists.txt`, `build_appimage.py` and `AppRun`. Vendored ImGui, the bundled curl, FFmpeg and
+OpenSSL, and the generated Wayland protocol files were left out.
+**Method:** A read-only review of about 10k lines. The window code (Wayland, libdecor and X11) and the
+platform glue were read in full first; then two parallel reviewers took the Vulkan renderer and the
+dialogs and build. Findings under "Confirmed" were checked against the code; those under "Likely" come
+from one reviewer's report. Nothing was built or run for this review.
+**Verdict:** The platform glue is careful (the instance lock, the shell-free `xdg-open`, the route-table
+reachability check). The real bugs are in Wayland input (Caps Lock and key repeat), Vulkan resource
+lifetime and error handling, and the ImGui Settings dialog's sign-in, which hides its errors and blocks
+the event loop.
+
+### Confirmed: worth fixing
+
+| # | Issue | Location |
+|---|-------|----------|
+| L1 | **Wayland letter shortcuts stop working with Caps Lock or Shift on.** `xkb_state_key_get_one_sym` applies Caps Lock and Shift, so Caps+F gives `XKB_KEY_F`, which matches no binding. F, S, A, D, Ctrl+Q, Ctrl+R and the rest all do nothing; a non-Latin layout breaks them the same way. X11 uses the base keysym (`syms[0]`, line 1896) and works. Fix: look up the bindings with `xkb_keymap_key_get_syms_by_level(keymap, keycode, 0, 0)`, and keep the current lookup for typed text. | `DisplayVulkan.cpp:901, 910-950` |
+| L2 | **Held keys never repeat on Wayland.** The client must repeat keys itself on Wayland, but `onKeyboardRepeatInfo` is empty and there is no repeat timer. Holding Backspace in the email field deletes one character; holding an arrow key skips once. X11 repeats in the server. Fix: store the rate and delay, and send repeats from `checkEvents` while a key is held. | `DisplayVulkan.cpp:980` |
+| L3 | **Textures are freed while frames in flight may still sample them.** `DestroyVulkanResources` waits only on the upload fence, then frees the descriptor sets, image, view and memory. Clips are safe because they call `WaitForIdle` first; the startup logo and the CrossFade texture are not, so dropping them is a GPU use-after-free (possible fault or device loss). Fix: a deferred-deletion queue that frees after `MAX_FRAMES_IN_FLIGHT` frames. | `TextureFlatVulkan.cpp:24-79`; `StartupScreen.h:62-65`; `CrossFade.h:63-65` |
+| L4 | **A failed submit hangs the render loop forever.** `vkQueueSubmit`'s result is unchecked. If it fails (device lost, out of memory), the frame's fence never signals, and the next `vkWaitForFences(…, UINT64_MAX)` on it never returns. `vkAcquireNextImageKHR` handles only `OUT_OF_DATE`; on any other error it goes on with a stale image index. Fix: check both, and on `DEVICE_LOST`/`SURFACE_LOST` log it and stop drawing rather than wait. Same class as W1. | `RendererVulkan.cpp:1405-1414, ~1538` |
+| L5 | **Settings never shows sign-in errors.** `OpenPopup("##auth_error")` is called inside `BeginChild("account_centered_body")`, but `BeginPopupModal("##auth_error")` runs in the parent window after `EndChild`. ImGui hashes popup ids per window, so the modal never opens: a wrong code, a send failure or a server error shows nothing. Fix: call `BeginPopupModal` inside the child. | `SettingsDialogVulkan.TabAccount.inl:31, 152, 190, 233, 236` |
+| L6 | **Signing in from Settings freezes the window.** `SendCode`, `ValidateCodeDetailed` and `SignOut` run on the render and event thread and can each block for 10-30 s (`kQuickTimeouts`). No frames are drawn and no Wayland or X11 events are handled, so GNOME shows "not responding". The wizard already uses a worker thread. | `TabAccount.inl:66, 135, 170` |
+| L7 | **An account change in Settings exits silently.** `std::exit(0)` is called mid-frame with no message, and runs static destructors while network and decoder threads are live. Same as W21 (Windows at least shows a box first). Fix: show a modal, then quit through `ESRequestQuit()`, as `QuitToRestart` does. | `TabAccount.inl:179-180` |
+| L8 | **The AppImage's libraries leak into the programs it starts.** `AppRun` puts the bundled `usr/lib` first on `LD_LIBRARY_PATH`. `xdg-open` (spawned with `environ`) inherits it, so a browser started cold from "Create account", "Help" or "Playlists" loads the bundled libavcodec, libcrypto and libcurl; so do `wl-paste` and `xclip` started through `popen`. Fix: save the host value in `AppRun` and restore it for children, or drop `LD_LIBRARY_PATH` for an RPATH of `$ORIGIN/../lib`. | `LinuxBuild/AppRun:13`; `PlatformUtils_Linux.cpp:262`; `FirstTimeSetupVulkan.cpp:1064`; `SettingsDialogVulkan.cpp:238` |
+| L9 | **KDE and Sway: fullscreen started by the compositor is ignored.** On the plain xdg-toplevel path, a fullscreen configure the client didn't ask for is dropped as "stale", so a desktop shortcut or window-menu fullscreen shows the window fullscreen while the client keeps its old size and still thinks it's windowed. The libdecor (GNOME) path handles it. | `DisplayVulkan.cpp:526-528` |
+| L10 | **Leaving fullscreen on Wayland always resizes to 1280×720**, losing the size the window had before. Fix: remember the size on entering fullscreen. | `DisplayVulkan.cpp:2031, 2053` |
+| L11 | **None of the window-close paths logs anything.** The libdecor close, xdg-toplevel close, X11 `WM_DELETE_WINDOW` and Ctrl+Q only set `m_bClosed`. A mock-server `commands` failure on 2026-12-06 took a process of elimination to trace to an outside window close. One log line in each makes it obvious. | `DisplayVulkan.cpp:180, 617, 1879`; `client_linux.h:194` |
+| L12 | **Crash when `HOME` is unset** (a systemd unit, `env -i`): `std::string(getenv("HOME"))` with a null pointer. Fix: fall back to `getpwuid(getuid())->pw_dir`. | `client_linux.h:98, 100`; `client.h:395` |
+| L13 | **The mouse wheel does nothing in the dialogs.** Wayland's `onPointerAxis` is empty, and X11 maps buttons 4 and 5 to 0, which is dropped. | `DisplayVulkan.cpp:1081, 1996-1998` |
+| L14 | **`build_appimage.py` lets the caller's environment override the build's library path.** `env={"LD_LIBRARY_PATH": …, **os.environ}` puts `os.environ` last, so a builder with `LD_LIBRARY_PATH` set loses the OpenSSL, curl and FFmpeg minimal-build paths, and linuxdeploy bundles the host's libraries. Put the override last. | `build_appimage.py:584, 662, 795` |
+
+### Likely: verify before fixing
+
+| # | Issue | Location |
+|---|-------|----------|
+| L15 | **A texture resize rewrites a descriptor set that pending command buffers still use.** `ensureImage` destroys the old image without waiting, then calls `vkUpdateDescriptorSets` on a set that may be bound (no `UPDATE_AFTER_BIND`), which is undefined behaviour. Happens when a stream changes resolution or an `Upload` changes size. Fix: allocate a new image and set, and retire the old ones through L3's queue. | `TextureFlatVulkan.cpp:187-248` |
+| L16 | **Textures outlive the device.** The header says the renderer's destructor calls `DestroyVulkanResources` before `vkDestroyDevice`; it doesn't. Textures held elsewhere (the HUD logo, CrossFade) leak past `vkDestroyDevice`, and their destructors later call into the deleted renderer. | `RendererVulkan.cpp:45-121`; `TextureFlatVulkan.h:88-91` |
+| L17 | **Texture error paths leave unusable state.** If `vkAllocateMemory` fails in `allocStaging`, the buffer handle stays with no memory and the old size, so the next upload maps `VK_NULL_HANDLE`. If `createImage2D` fails after the old view was destroyed, `m_descSet` still points at it, and `createImage2D` leaves partial objects behind. | `TextureFlatVulkan.cpp:111-134, 144-175, 193-214` |
+| L18 | **`Upload(spCImage)` always copies w×h×4 bytes**, whatever the image's format, so an RGB8, I8 or IA8 PNG over-reads the heap. `logo.png` is RGBA today, so nothing hits it. Same bug as W17 and M16. | `TextureFlatVulkan.cpp:320-340, 760-769`; `LoadPNG.cpp:133-147` |
+| L19 | **Swapchain creation ignores what the surface supports.** `compositeAlpha` is hard-coded to `OPAQUE` without checking `supportedCompositeAlpha`, and `formats[0]` is read even when there are no formats. | `RendererVulkan.cpp:317, 363` |
+| L20 | **`recreateSwapchain` destroys the render-finished semaphores before the swapchain.** `vkDeviceWaitIdle` doesn't cover the presentation engine's waits, so a present may still be using one. `createFramebuffers`' result is ignored, leaving null framebuffers for `BeginFrame`. | `RendererVulkan.cpp:1323-1372, 1469` |
+| L21 | **GPU timing ignores `timestampValidBits`.** `vkCmdWriteTimestamp` on a family with 0 valid bits is invalid, and with fewer than 64 bits a wraparound shows a huge GPU frame time. | `RendererVulkan.cpp:1239-1257, 1443` |
+| L22 | **Possible freeze while the window is hidden on Wayland.** FIFO present with no timeout can block in some Mesa versions until a frame callback that a minimized window never gets, and the same thread answers Wayland pings. Check by minimizing for a minute and watching the log's heartbeat lines. | `RendererVulkan.cpp:332, 1409` |
+| L23 | **Wizard: a sign-in that finishes after Skip is lost.** `PollWorkerResults` runs only while the wizard is visible, so a validate that succeeds after Skip stores the session but never calls `DidSignIn()`. The done flags also aren't cleared when the wizard is shown again. Same as W5's second half and M15. | `FirstTimeSetupVulkan.cpp:493-500, 1153-1158` |
+| L24 | **The dialogs fall back to 13 px ProggyClean on Fedora and openSUSE.** The font search knows only Debian- and Arch-style folders, and the wizard's list lacks Debian's `truetype/dejavu/`. Fix: fall back to the bundled `Lato-Regular.ttf`, or ask `fc-match`. | `FirstTimeSetupVulkan.cpp:305-313`; `SettingsDialogVulkan.cpp:146-155` |
+| L25 | **The Disk tab does disk I/O every frame.** `getCacheSize()` walks the whole mp4 folder, and once the folder field is edited `checkFolder` creates and deletes a write-test file in it, about 60 times a second. That stalls on an HDD, NAS or sleeping USB drive. Cache the results. | `SettingsDialogVulkan.TabDisk.inl:190, 200`; `PathManager.cpp:274-282` |
+| L26 | **`__isoc23_*scanf` forward to glibc's GNU-mode scanners** (`vfscanf@GLIBC_2.2.5`), where `%as` means "allocate" rather than a float, and C23's `0b` prefix is lost. Pin to `__isoc99_vfscanf`/`__isoc99_vsscanf@GLIBC_2.7`. | `glibc_compat.c:76-98, 108-126` |
+| L27 | **The AppImage's ABI-ceiling checks pass without checking anything when `readelf` or `ldd` is missing**: `capture()` ignores the exit status, and neither tool is in the preflight checks. | `build_appimage.py:73-78, 272, 671-685` |
+| L28 | **OpenSSL is configured for `linux-x86_64` even when building for aarch64**, though the script fetches aarch64 tools and names outputs by architecture. | `build_appimage.py:351` |
+| L29 | **The zig wrappers' `-isystem /usr/include` and `-L/usr/lib`** come before zig's glibc-2.35 sysroot, so the host's newer glibc headers shadow it, which defeats the glibc ceiling (and L27 can hide that). | `build_appimage.py:296, 302` |
+
+### Best-practice nits
+
+- **X11:** `XGetKeyboardMapping` makes a server round trip on every key event; `XLookupKeysym(&ev.xkey, 0)` is cached. The `ClientMessage` close check doesn't confirm `message_type == WM_PROTOCOLS`. (`DisplayVulkan.cpp:1877, 1891`)
+- **Wayland:**
+  - Globals are bound at fixed versions (seat 4, compositor 4) without capping at the advertised version.
+  - The cursor surface is re-attached and committed on every pointer motion.
+  - The pointer and keyboard are destroyed rather than released, and the registry is never destroyed. (`DisplayVulkan.cpp:391-466, 1130-1171, 1176-1226`)
+- **Vulkan:**
+  - `FindMemType` returns 0 when nothing matches.
+  - `createWhiteTexture` ignores every `VkResult`.
+  - `loadShader` doesn't validate the file size or check `vkCreateShaderModule`.
+  - `findQueues` can split graphics and present across families without need, and doesn't check for `VK_KHR_swapchain`.
+  - Each texture upload is its own `vkQueueSubmit` plus a map and unmap (up to 4 a frame). (`RendererVulkan.cpp:133-145, 205-219, 540-552, 1046-1146`; `TextureFlatVulkan.cpp:293-341`)
+- **Build:**
+  - A missing `glslc` is only a warning, so the binary fails at run time, and the AppImage build fails only after the whole build.
+  - There is no default `CMAKE_BUILD_TYPE`, so a plain `cmake -B build` gives -O0 with neither `DEBUG` nor `NDEBUG`.
+  - FFmpeg, Wayland and xkb are linked by bare names without `IMPORTED_TARGET`. (`CMakeLists.txt:49-57, 92-100, 244-248, 414-423`)
+- **Platform glue:**
+  - `MD5_*` is deprecated in OpenSSL 3; use EVP, as on the Mac.
+  - `cpu_usage_linux.h` reads `uint64_t` with `%lu`, which works only on 64-bit, and its system figure leaves out iowait, irq, softirq and steal time. (`PlatformUtils_Linux.cpp:360`; `cpu_usage_linux.h:26, 80`)
+- **Dialogs:**
+  - The wizard doesn't trim the email; Settings does. Same as the Windows and macOS nits. (`FirstTimeSetupVulkan.cpp:660-671`)
+  - ImGui is fed no Up, Down, PageUp or PageDown keys. (`ImGuiKeyFeedLinux.h`)
+
+### Looked fine
+
+- The instance lock is an `flock` on a close-on-exec file, so the relaunch after a content-folder move doesn't inherit it. A lock that can't be made at all (full or read-only disk) doesn't force busy mode.
+- `OpenURLExternally` spawns `xdg-open` with `posix_spawnp` and one argument, with no shell, and reaps the child.
+- Internet reachability reads `/proc/net/route` and `ipv6_route` instead of connecting, so it never blocks the render thread.
+- `CDelayedDispatch`'s timer thread holds shared state and its own copy of the function, never `this`.
+- The Wayland keymap fd is mapped, closed on every path, and swapped in only after the new state is built. Clipboard reads use a close-on-exec pipe and are capped at 500 ms and 64 KB.
+- Wayland events are dispatched on the render thread with the prepare-read/cancel-read pattern, so input callbacks don't race the renderer.
+- Decoder frames, including Vulkan Video ones, are copied to system memory before upload, so there is no cross-device image ownership or semaphore to get wrong. Clip textures are released after `WaitForIdle`.
+- `renderFinished` semaphores are indexed per swapchain image. `SUBOPTIMAL` is deliberately not treated as a reason to recreate (documented driver loops).
+- The theme watcher loads libdbus with `dlopen` on a private connection, with a read timeout.
+
+### Suggested order
+
+1. L1 and L2 (Wayland input): every Wayland user hits them.
+2. L5, L6 and L7 (Settings sign-in), together with W2, W5 and M10 on the other platforms.
+3. L3, L4 and L15 (Vulkan lifetime and error handling), with one deferred-deletion queue for all three.
+4. L8 (the AppImage library path in child processes) and L14 (the build's library path).
+5. L11 (log the close paths): a few lines that save time in every future window-close investigation.
 
 ---
 
 ## Cross-platform
 
-To do.
+**Date:** 2026-12-06
+**Commit reviewed:** client `master` at `3125eda4` (#982)
+**Scope:** The shared code: `Networking/` (`EDreamClient`, `Networking`, `ProgressiveHttpStream`, the
+Beast socket.io shim `sio_beast.cpp`), `ContentDownloader/` and `Client/ContentFolderChange.h`,
+`ContentDecoder/`, `Client/Player.*` with its frame displays and playlists, `Client/client.h` and the HUD,
+`TupleStorage/` and `Common/`. Platform blocks inside these files that belong to one platform are listed
+in that platform's section (W28, W29, M29). The vendored socket.io headers, Boost, ImGui and the JSON
+libraries were left out.
+**Method:** A read-only review of about 30k lines by five parallel reviewers (networking, downloader,
+decoder, player, client core and storage). Findings under "Confirmed" were checked against the code;
+those under "Likely" come from one reviewer's report. Nothing was built or run for this review.
+**Already in the security review:** signed URLs and the full user object written to the log (N14),
+curl's default redirect protocols (N9), the websocket listener race (N17), a non-object node in
+`settings.json` throwing at startup (N18), and the signing password on the command line (N19). They
+are still open at `3125eda4` and aren't repeated here.
+**Verdict:** The download, decode and playback design is sound and has clearly been hardened. The real
+bugs are threading at the edges: the network thread reading player and HUD state without the lock, cache
+index structures read and written without theirs, and a few error paths that report success.
+
+### Confirmed: worth fixing
+
+| # | Issue | Location |
+|---|-------|----------|
+| X1 | **The status ping reads a clip the render thread may have freed.** `GetCurrentPlayingClipMetadata()` returns a raw pointer into `m_currentClip`/`m_nextClip` and drops the reader lock. `SendPing` then reads the uuid and fps through it on the io thread while a crossfade, a seamless swap or a skip destroys that clip. The next line already copies the frame metadata for this reason. Fix: copy the uuid and fps under the lock. | `Player.cpp:2849-2859`; `EDreamClient.cpp:223-251` |
+| X2 | **Null dereference when the playlist changes in a seamless transition.** When `moveToNextDream` returns null, `PlayNextDream` sets `m_currentClip = nullptr`, and `Update` then calls `m_currentClip->Update()` unconditionally. That path, and `m_nextClip = nullptr` at 1695, also destroy clips on the render thread instead of through `destroyClipAsync`. | `Player.cpp:1236-1240, 1638-1646, 1695` |
+| X3 | **A transfer that dies after a 200 status counts as success.** A stall timeout, `CURLE_PARTIAL_FILE` or a reset sets `m_CurlCode`, which is only logged; `CURLINFO_RESPONSE_CODE` is still 200, so `Perform()` returns true with a truncated body. `FetchPlaylist`, `FetchDefaultPlaylist` and `FetchDreamMetadata` then save the truncated JSON over the good cached copy. Fix: `return false` when `m_CurlCode != CURLE_OK`. | `Networking.cpp:355-393` |
+| X4 | **The cache index is read and saved without its lock.** `diskCached` is read without `diskCachedMutex` by `saveDiskCachedToJson`, `isPlaylistFillingCache` (from the render thread), `getAllCachedDreams`, `cleanupDiskCache`, `removeUnknownVideos`, `deleteDream` and `getCachedDreamCount`, while the download thread `push_back`s. `addDiskCachedItem`/`removeDiskCachedItem` unlock and then save. Two concurrent saves can also land in the wrong order, so `diskcached.json` misses a dream that was just downloaded, and `removeUnknownVideos` deletes its mp4 at the next launch. Fix: copy under the shared lock wherever it's read, and serialize saves so only the newest snapshot is written. | `CacheManager.cpp:83, 201, 255, 302, 785-800, 825-841, 896-905`; `CacheManager.h:173` |
+| X5 | **Prefetch evicts playlist dreams to make room for other playlist dreams.** When nothing outside the playlist is left, the downloader calls `removeOldestVideo(false)`, with no check of `isPlaylistFillingCache` or the lookahead. With a playlist bigger than the cache limit it downloads A and evicts B, then downloads B and evicts C, forever, burning quota and bandwidth. Fix: never evict playlist dreams for a prefetch, and stop prefetching when the playlist fills the cache. | `DreamDownloader.cpp:268-290` |
+| X6 | **The decoder checks a packet's stream after decoding it, and reads a blanked field.** The `stream_index` check comes after `av_bsf_send_packet` (which blanks the packet, so the field reads 0) and after `avcodec_send_packet`. Packets of other streams, such as audio, reach the video decoder; if the video isn't stream 0, nearly every frame is dropped. Matters only for files with more than one stream. Fix: check right after `av_read_frame`. | `ContentDecoder.cpp:1093, 1129-1137` |
+| X7 | **Signing out doesn't close the socket, so it stays signed in as the previous account.** `DeinitializeClient` stops the timers and the io_context, but never closes `s_SIOClient` (the `close()` was disabled for an upstream socket.io crash the Beast shim doesn't have). On the next sign-in, `ConnectRemoteControlSocket` sees it open and only rebinds, and the server checks the cookie only at the handshake, so remote control and state sync go to the old account. | `EDreamClient.cpp:641-681, 3070-3088` |
+| X8 | **A broken `settings.json` leaks its secrets into the log, and is then overwritten.** On a parse error the whole file is logged at Error level, including `sealed_session`, `refresh_token` and `api_key`, into the log users send to support. Parsing then goes on with empty settings, so the next `Commit()` overwrites the file with defaults, signing the user out with no backup. Fix: log only the error and the file size, and rename the bad file to `settings.json.corrupt`. (N18 is a different bug in the same file.) | `JSONStorage.cpp:34-50` |
+| X9 | **Skip back never sends the new position to the server.** `return true;` comes before `EDreamClient::SendStateUpdate();` in `CLIENT_COMMAND_SKIP_BW`; skip forward syncs. | `client.h:2582-2584` |
+
+### Likely: verify before fixing
+
+| # | Issue | Location |
+|---|-------|----------|
+| X10 | **`SkipForward` (L and J) changes clip state without `m_UpdateMutex`.** It writes `m_nextClip`, `m_isTransitioning`, `m_pendingSeekCrossfade` and `m_nextDreamDecision` and calls `PlayClip` unlocked, while `SendPing` reads the clips under the reader lock. `SkipToNext` and `ReturnToPrevious` take the writer lock for exactly this reason. | `Player.cpp:2620-2704` |
+| X11 | **The HUD map is shared across threads with no lock.** `SendPing` calls `hudManager->Get(…)` on the ping strand, and `Get` is an inserting `std::map::operator[]`, while the render thread adds and erases entries. `GetHudManager()` also copies `m_HudManager` while `Shutdown()` assigns null. | `Hud.h:80, 92`; `Hud.cpp:23, 66`; `EDreamClient.cpp:259-268`; `client.h:1135` |
+| X12 | **More cache state with no lock at all.** `history` is appended from the md5 backfill, playlist and player threads, is never read, grows forever and is rewritten and fsynced on every eviction. `m_evictedUUIDs` is cleared and then refilled one at a time from the network thread (one fsync per dislike, O(N²) duplicate check) while the playlist thread filters with it, so a prepare in between lets disliked dreams back in. | `CacheManager.cpp:870-873, 915, 1022-1040`; `EDreamClient.cpp:1930-1932` |
+| X13 | **`Dream::streamingUrl` is a `mutable std::string`** written on shared `const Dream`s by the player, network and cache threads while others read it. | `Dream.h:33, 78`; `Player.cpp:325, 2346, 3038`; `EDreamClient.cpp:2561`; `CacheManager.cpp:385` |
+| X14 | **Detached threads outlive shutdown.** The md5 backfill worker (which hashes multi-GB files) and the telemetry thread are never stopped or joined; at exit they run on a destroyed `CacheManager`, log and player. | `CacheManager.cpp:402-405, 473-476` |
+| X15 | **The md5 backfill can overwrite a correct md5.** It checks the field is empty, hashes for seconds, then writes; a dream invalidated and downloaded again meanwhile gets the old file's hash, and its next check throws the good file away. | `CacheManager.cpp:494-508` |
+| X16 | **A failure that recurs is retried every second, forever.** An md5 mismatch or "Download link denied" makes `GetNextDreamToDownload` return the same uuid each second, so it re-downloads or re-requests the link indefinitely. Fix: per-uuid backoff. | `DreamDownloader.cpp:310-320, 369-372, 511-515` |
+| X17 | **Eviction can delete the dream about to play.** `removeOldestVideo` doesn't skip the preflighted next dream (removal succeeds on open files on macOS and Linux), and unlike `invalidateVideo` doesn't cancel its preload. | `CacheManager.cpp:1105-1145` |
+| X18 | **Play-history positions go stale when the playlist changes.** The periodic `updatePlaylist` replaces `m_playlist` but keeps the history's positions, so after the server shrinks a playlist `getPreviousDream` and `removeLastFromHistory` index past the end. Store uuids instead. | `PlaylistManager.cpp:227-242, 1142, 1157-1159, 1192` |
+| X19 | **A stale `parsePlaylist` is treated as a failure.** It returns false for both "failed" and "a newer initialize has started"; offline, the older call then runs `initializeOfflinePlaylist()` over the newer playlist. | `PlaylistManager.cpp:72-80` |
+| X20 | **Index saves skipped during a content move are lost if the move fails.** Saves are dropped while `contentMoving` is set, and clearing it doesn't write them, so a dream committed meanwhile can be deleted as unknown at the next launch. | `CacheManager.cpp:882-885`; `ContentFolderChange.h:260, 311` |
+| X21 | **The decoder's send and receive loop breaks FFmpeg's contract.** On `avcodec_send_packet` EAGAIN the packet is freed rather than re-sent after draining. At most one frame is received per packet. A normal EAGAIN from `receive_frame` sleeps 10 ms, so every clip start and seek with software decode pays 10 ms per priming packet. | `ContentDecoder.cpp:1129-1182` |
+| X22 | **Frame rates, durations and timestamps from files and the server go unchecked.** An `avg_frame_rate` of 0/0 gives NaN, then `round()` of it is cast to an integer and the seek divides by zero. A NOPTS duration is used. A total of 0 makes `MaxFrameIdx` `UINT32_MAX`. A `pts` of `AV_NOPTS_VALUE` overflows. A server `activityLevel` of 0 or less gives an infinite or negative decode rate (four sites in `Player.cpp`). | `ContentDecoder.cpp:906-913, 1029, 1249, 1250, 1640-1651`; `Player.cpp:1499, 1536, 1728, 3072` |
+| X23 | **A skip can be lost.** `m_SkipForward` is read at 1563 but cleared with `exchange(0)` at 1591, so a `SkipTime()` in between is dropped, or paired with the previous skip's target. | `ContentDecoder.cpp:1563-1591` |
+| X24 | **Any negative `av_read_frame` result ends the clip**, including the `EAGAIN` that the `AVFMT_FLAG_NONBLOCK` flag allows. That flag and `IGNIDX` are set after the file is opened, where they do little. The custom AVIO callbacks return 0 for EOF and -1 for interrupts, which FFmpeg reads as EPERM. | `ContentDecoder.cpp:889-890, 950-967, 1060-1064` |
+| X25 | **The shutdown abort reads the decoder's stream pointers while the decoder thread assigns them.** `signalShutdown()` → `StopOwnedStream()` reads `m_httpStream`/`m_httpStreamShared` from the player thread while `Open()` or `FinalizeCacheFile` writes them, a `shared_ptr` race. | `ContentDecoder.cpp:262-266, 582-606, 985-991, 1986` |
+| X26 | **`WaitUntilFinished` can hang the decoder thread.** It doesn't check `m_done`, so if the worker exits on an abort reason that later reverts (#728), no exit condition ever holds. | `ProgressiveHttpStream.cpp:299-308`; `ContentDecoder.cpp:1724` |
+| X27 | **Seamless playback freezes on the last frame when the preload failed.** With no `m_nextClip`, the seamless branch does nothing and keeps `m_nextDreamDecision`, so preflight never runs again. Ways in: a failed link fetch, a failed `PreloadClip`, a preload dropped in `Update`, or `Stop()` during the fetch. The crossfade branch has a fallback `PlayClip`. | `Player.cpp:1603-1605, 1680-1686, 3004-3035, 3084-3087` |
+| X28 | **`Player::Stop` can join its own thread.** The chain is startup thread → invalid session → `SignOut()` → `g_Player().Stop()` → `m_startupThread->join()`. The join throws (swallowed by a `catch(...)`), so the rest of `Stop` is skipped: `m_bStarted` stays true and the position isn't saved. | `Player.cpp:748-750`; `EDreamClient.cpp:1246, 1988-1989` |
+| X29 | **Crossfade progress isn't clamped, and skips restart it.** While the outgoing clip rebuffers the timeline keeps going, so progress passes 1, the old dream pops back, and the fade finishes as a hard cut. `SkipToNext` and an interrupted seamless transition set `m_transitionDuration = 1.0` before reading progress, so 2 s into a 5 s fade reads as 200%. | `Player.cpp:1477-1479, 2255-2259, 2474-2501, 2573, 2587` |
+| X30 | **The resume position is lost on quit.** `Player::Stop()` sets `last_played_*` and `perceptual_fps` without committing; they reach disk only in `g_Settings()->Shutdown()`, after the 200 ms watchdog may already have killed the process. The offline fast exit skips `Stop` entirely. Fix: commit before arming the watchdog. | `Player.cpp:760-767`; `client.h:1103-1117, 1154` |
+| X31 | **A rotated session cookie can be overwritten by a stale one.** `ParseAndSaveCookies` stores `wos-session` outside `RefreshSealedSession`'s mutex, so a response to a request sent with the old session can put it back over the refreshed one, and the next refresh signs the user out. | `EDreamClient.cpp:738, 1781-1826` |
+| X32 | **Reconnects pile up `io_context` threads.** Every full `ConnectRemoteControlSocket` detaches a new thread running `io_context->run()`, which never returns while the timers re-arm. The connect-error refresh can do this once a minute. | `EDreamClient.cpp:591, 3154-3156` |
+| X33 | **`sync_close` posts a lambda that captures stack locals by reference** and waits at most 2 s. If the strand is slower, the lambda later signals a destroyed mutex and condition variable. | `sio_beast.cpp:502-516` |
+| X34 | **The proxy password is logged.** An unusable proxy string (such as `socks5://user:pass@host` from `all_proxy`) is printed in full. | `sio_beast.cpp:447-448`; `EDreamClient.cpp:3136` |
+| X35 | **The curl loop can busy-spin** when `curl_multi_fdset` reports no descriptors (the resolver phase on some builds). Use `curl_multi_poll`, which also removes the `FD_SETSIZE` limit. | `Networking.cpp:227-231, 256-271` |
+| X36 | **The first `Set` of a new string setting stores "".** `Set(entry, string_view)` passes a local empty string as the default, which `_emplace` stores, dropping the value. A fresh install writes `InstallDir: ""`. | `JSONStorage.cpp:225-236`; `JSONStorage.h:36-38` |
+| X37 | **Filesystem calls that can throw run on threads that don't catch.** `getVideoFileSize` (`exists` then `file_size`), the directory iterators and `areMetadataCached`/`deleteMetadata` use the throwing overloads, and `FindDreamsThread` catches only `thread_interrupted`. | `CacheManager.cpp:185-187, 250-251, 616-670, 1200-1201`; `DreamDownloader.cpp:329` |
+| X38 | **Server playlists and metadata are parsed all-or-nothing.** One item with a missing `uuid`, or a `timestamp` sent as a double, throws and drops the rest of the list without notice. | `EDreamClient.cpp:2361-2362, 2462-2470` |
+| X39 | **Download bodies have no size cap.** `CFileDownloader::customWrite` appends without limit. (Restricting protocols is N9.) | `Download.cpp:44`; `Networking.cpp:327` |
+
+### Best-practice nits
+
+- **Logging:**
+  - The variadic log functions take `std::string_view` as the last named parameter. `va_start` on a class type is undefined, and it rules out `format(printf)` checking of the many calls.
+  - `Exception.cpp`'s `CollectArguments` uses `vsprintf` into a static 8 KB buffer, and `ThrowArgs` has no callers. (`Log.h:140-144`; `Log.cpp:478-484`; `Exception.cpp:52-62`)
+- **Threading:**
+  - `BlockingQueue::pop` checks under a shared lock and pops under a unique lock with no re-check; waits have no predicate. It's safe today only because ContentDecoder serializes consumers.
+  - `ProcessCommandQueue` holds the queue mutex while it runs each command, so the socket thread blocks, and a command that enqueues another deadlocks.
+  - `m_updateThreadId` is a plain `thread::id`, written lazily on the render thread and read by download threads.
+  - `SetPerceptualFPS` and the shared-render `SetDisplaySize` change clips under the reader lock. (`BlockingQueue.h:51-147`; `client.h:2358-2367`; `Player.cpp:296-297, 1154, 1740-1750`)
+- **Player:**
+  - The Player's own `if (!fIsWebSocketConnected) boost::thread(Connect…)` is check-then-act, so a late sign-in can start two connects. Make the connect idempotent in `EDreamClient`.
+  - `PlayClip` and `PreloadClip` index `m_displayUnits[0]` without the lock or an empty check. (`Player.cpp:615-618, 1514, 3052`)
+- **`LinearFrameDisplay::InheritFramesFrom`** sets `m_State = 1`, but `RequestTargetTexture` toggles first, so the first new frame overwrites the inherited one, and a seamless swap in DisplayMode 1 can flash black. (`LinearFrameDisplay.h:135-136`)
+- **`StatsConsole`:** `m_Value /= _time - m_Time / m_Rate` is missing parentheses (it works only because `m_Rate` is 1), and the `+1` after it shows display fps one too high. (`StatsConsole.h:124-125`)
+- **`Clip::GetCurrentFrameMetadata()`** returns a reference past its lock. Use `CopyCurrentFrameMetadata()` everywhere. (`Clip.cpp:788-792`; `client.h:1310, 1646`)
+- **Unsigned wraparound:** `maxIdx - idx` wraps when the estimated frame count is low, so `IsNearEnd()` is false past the end and the tail rebuffers. (`Clip.cpp:599, 772`)
+- **Unchecked results:**
+  - `Frame.h` leaves `m_FrameNumber` unset in one constructor, ignores `av_frame_ref`'s result, and null-checks `m_pFrame` only after using it.
+  - `avcodec_alloc_context3` and `avcodec_parameters_copy` results are unchecked. (`Frame.h:74-145`; `ContentDecoder.cpp:717-862`)
+- **Blocking:**
+  - `resolvePath()` makes a network request on the decoder thread that `Stop()` can't cancel, and `Stop()` joins with no timeout.
+  - `Move::Start` joins the downloader on the UI thread. (`ContentDecoder.cpp:1465-1467, 1833`; `ContentFolderChange.h:251-253`)
+- **Null checks:** `client.h` dereferences `Renderer()`, `Display()`, `m_spOSD` and `m_HudManager` in places without the null checks used elsewhere in the same functions, and C-casts `spStats->Get(…)` results unchecked. (`client.h:723-725, 1661-2209, 2616-2625`)
+- **Dead code that still has bugs:**
+  - `SheepDownloader.cpp`, which is in no build;
+  - `DownloadImmediately`, `DownloadDreamNow` and `cacheAndPlayImmediately` (no callers, and they call back "success" on failure);
+  - `RepeatClip`;
+  - ContentDecoder's `Close()`, `m_futures` and the cache-file functions;
+  - `CLoopingPlaylist::Next` (doesn't match the virtual, and wraps on `capacity()`).
+
+  `CClip::Start` also calls `decoder->Start` twice. (`DreamDownloader.cpp:342-348, 575`; `CacheManager.cpp:686-703`; `Player.cpp:2610-2618`; `ContentDecoder.cpp:923-948, 1890-1936`)
+
+### Looked fine
+
+- Clip destruction goes through `destroyClipAsync`, and clip textures are released after `WaitForIdle`. `CopyCurrentFrameMetadata` copies under the lock, which is the model X1 needs.
+- ContentDecoder holds `m_FrameQueueMutex` at every pop, so `BlockingQueue`'s gaps can't fire today.
+- The Beast socket.io shim posts `connect` and `set_proxy` to its strand and keeps a shared promise in `wait_for_writes`. Only the listener setters (N17) and `sync_close` (X33) break the pattern.
+- Ids from the server are validated as UUIDs before they name files (N4), and log calls with server text pass it as an argument (N3).
+- The test-only `quit` command is honoured only when `INFINIDREAM_DATA_DIR` is set.
+
+### Suggested order
+
+1. X1, X2 and X10 (player state read or changed without the lock, which can crash during normal use).
+2. X3 and X8 (error paths that overwrite good data), and X4 (the cache index, which can delete videos).
+3. X5 and X16 (download loops that never end and burn bandwidth and quota).
+4. X7 and X31 (the socket and cookie after sign-out and refresh).
+5. X6, X21 and X22 (decoder input handling), checked against a file with an audio track and against a file with a broken frame rate.
+6. X9 and the `StatsConsole` nit (one-line fixes).
