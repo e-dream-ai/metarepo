@@ -120,16 +120,20 @@ macOS should never reach, is to be removed in client
 
 | Status | Findings |
 |--------|----------|
-| Fixed | S5 (feature removed), S6, S7, S8, S10 and S15 (see the notes below), S17, S18, S19, S23 (Swagger and Dockerfile), W3, W4, W6, W13, P11 |
-| Partly fixed | S11, S12, S13, S14, S20, S22, P4, P5, P6, P7, P8, P14 |
+| Fixed | S5 (feature removed), S6, S7, S8, S10, S11 and S15 (see the notes below), S17, S18, S19, S23 (Swagger and Dockerfile), W3, W4, W6, W13, P11 |
+| Partly fixed | S12, S13, S14, S20, S22, P4, P5, P6, P7, P8, P14 |
 | Open | S9, S16, S21, W5, W7 to W12, W14, P3, P9, P10, P12, P13, P15 to P17, and all client findings (section 5 and section 6) except C1 and N12 |
 | Closed by shipping stage | S24 |
 
 Notes on the rows above:
 
-- **S11, S12:** new invite codes are longer and from a secure generator, the decrement is
-  atomic and signup is rate limited. Old short codes still work, and the signup and
-  magic-code endpoints still answer differently for a known account.
+- **S11:** fixed; what remains is as intended. Generated codes are now 10 characters from a
+  secure generator, the decrement is atomic, a code is consumed only after the account
+  exists, and signup is rate limited. The codes in use are short words chosen by an admin
+  and shared on purpose. Signup needs no code, so a user-role code grants nothing extra, and
+  the creator-role code is handed out deliberately.
+- **S12:** email search is admin-only and sign-in and signup are rate limited. The signup
+  and magic-code endpoints still answer differently for a known account.
 - **S14:** helmet, `trust proxy`, a cap on multipart `parts` and limiters on sign-in, signup
   and reports. There is no general limiter and `state_sync` is still stored unvalidated.
 - **S8:** not a problem as it stands. A sweep of 30 read endpoints on staging as a non-admin
