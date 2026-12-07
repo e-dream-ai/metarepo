@@ -54,7 +54,7 @@ gaps found while testing (backend #542) reached production later the same day.
 | `shared` | [#8](https://github.com/e-dream-ai/shared/pull/8), published as 0.2.2 and taken by both web apps |
 | `cf-image-worker` | [#5](https://github.com/e-dream-ai/cf-image-worker/pull/5) |
 | `video` | [#67](https://github.com/e-dream-ai/video/pull/67) |
-| `client` | [#1004](https://github.com/e-dream-ai/client/pull/1004) to `master` (C1); not yet in a release |
+| `client` | To `master`, not yet in a release: [#1004](https://github.com/e-dream-ai/client/pull/1004) (C1); [#1009](https://github.com/e-dream-ai/client/pull/1009) and commit `2a49de8e` (C2); [#1011](https://github.com/e-dream-ai/client/pull/1011) (C3) |
 
 **How this was checked.** Every fix was re-read on the merged branch. The backend, worker and
 image-worker fixes were then tested on staging with a non-admin creator account and an admin
@@ -121,8 +121,8 @@ macOS should never reach, is to be removed in client
 | Status | Findings |
 |--------|----------|
 | Fixed | S5 (feature removed), S6, S7, S8, S10, S11 and S15 (see the notes below), S17, S18, S19, S23 (Swagger and Dockerfile), W3, W4, W6, W13, P11 |
-| Partly fixed | S12, S13, S14, S20, S22, P4, P5, P6, P7, P8, P14 |
-| Open | S9, S16, S21, W5, W7 to W12, W14, P3, P9, P10, P12, P13, P15 to P17, and all client findings (section 5 and section 6) except C1 and N12 |
+| Partly fixed | S12, S13, S14, S20, S22, P4, P5, P6, P7, P8, P14, C2, C3, N9 |
+| Open | S9, S16, S21, W5, W7 to W12, W14, P3, P9, P10, P12, P13, P15 to P17, and all client findings (section 5 and section 6) except C1, C2, C3, N9 and N12 |
 | Closed by shipping stage | S24 |
 
 Notes on the rows above:
@@ -164,10 +164,31 @@ Notes on the rows above:
 - **P5 to P8:** the worker accepts media URLs only from a host allow-list with size and time
   limits, validates Deforum and Disco settings, and Bull Board is read-only and needs a
   password of 16 characters or more. The GPU containers themselves are unchanged.
+- **C2:** fixed in `master`, not yet released (client [#1009](https://github.com/e-dream-ai/client/pull/1009), issue
+  [#1007](https://github.com/e-dream-ai/client/issues/1007)). OpenSSL is now built with `no-autoload-config` on Windows (a
+  vcpkg overlay triplet) and in the AppImage, so it never reads `openssl.cnf` by itself.
+  *Tested* on Windows: the build defines `OPENSSL_NO_AUTOLOAD_CONFIG`, and the rebuilt app
+  connects its websocket to alpha and verifies the server certificate. Not tested: a
+  configuration file actually present at the path, and the AppImage build, which was not
+  run. Still open: the build machine's path is still baked into the library and is still
+  what OpenSSL's default certificate-path fallback uses. #1007 was closed with the PR, so
+  no issue tracks that remainder.
+- **C3:** fixed in `master` except the curl build, not yet released (client
+  [#1011](https://github.com/e-dream-ai/client/pull/1011), issue [#1008](https://github.com/e-dream-ai/client/issues/1008), still open). A dream's link is
+  accepted only if it is https, where it arrives and again before it is fetched; the
+  decoder never opens a server link as a local file; and every curl handle and its
+  redirects are limited to https, which is the part of **N9** this covers. *Tested* on
+  Windows with a new mock-server test (a local path and a `file:` URL as the link are
+  refused) and against alpha (a real signed link streams as before). When re-checked, the
+  old Windows build opened and read a `file:` URL but kept nothing, because a file has no
+  HTTP status; a network share and a redirect were not tried. Not tested: Mac, Linux, the
+  screensaver, and the decoder and redirect changes on their own. Still open: curl is
+  still built with the other protocols on Windows, and the Mac uses the system libcurl
+  (client [#1010](https://github.com/e-dream-ai/client/issues/1010)).
 
 ### Next
 
-1. The next client release (recommendation 8): C1 is merged (client#1004) and needs releasing, with #1006 as its Mac cleanup; C2 is client#1007 and C3 is client#1008. Then the container and supply-chain items (P3, P9, P10).
+1. The next client release (recommendation 8): C1 (client#1004), C2 (client#1009) and C3 (client#1011) are merged and need releasing, with #1006 as C1's Mac cleanup. Left over: the AppImage build with the C2 change has not been run, and curl's extra protocols (client#1008) and the Mac's system libcurl (client#1010) are open. Then the container and supply-chain items (P3, P9, P10).
 
 ---
 
