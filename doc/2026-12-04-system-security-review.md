@@ -54,6 +54,7 @@ gaps found while testing (backend #542) reached production later the same day.
 | `shared` | [#8](https://github.com/e-dream-ai/shared/pull/8), published as 0.2.2 and taken by both web apps |
 | `cf-image-worker` | [#5](https://github.com/e-dream-ai/cf-image-worker/pull/5) |
 | `video` | [#67](https://github.com/e-dream-ai/video/pull/67) |
+| `client` | [#1004](https://github.com/e-dream-ai/client/pull/1004) to `master` (C1); not yet in a release |
 
 **How this was checked.** Every fix was re-read on the merged branch. The backend, worker and
 image-worker fixes were then tested on staging with a non-admin creator account and an admin
@@ -76,9 +77,40 @@ owner-field change were confirmed.
 | 4 | S3, S4: visibility on reads | **Mostly fixed, tested** for S3; S4 *read*. One visibility rule now covers the lists, the client endpoints, add-item and the current dream and playlist. Testing found three gaps, closed by backend #542 and re-tested: a dream's original video was returned with playlist items to users who do not own it, a hidden playlist was readable through the desktop-client endpoint, and a playlist owner's email appeared in the single-dream read. |
 | 5 | W1, W2: script sinks in the web app | **W1 fixed** by shipping the stage app. **W2 partly:** the backend accepts only http(s) report links, but the admin page still renders the stored link unchecked. |
 | 6 | P2: ImageMagick on uploads | **Fixed**, *read*. Pillow with a fixed format list and a pixel cap, as a non-root user. Not checked: that the RunPod endpoint runs the new image. |
-| 7 | C1: Windows screensaver hotkeys | **Open.** The client was not part of this round. |
+| 7 | C1: Windows screensaver hotkeys | **Fixed in `master`, tested; not yet released** (client [#1004](https://github.com/e-dream-ai/client/pull/1004), issue [#1005](https://github.com/e-dream-ai/client/issues/1005)). Rated: not a lock-screen bypass on the machine tried. See [C1 on a locked machine](#c1-on-a-locked-machine). |
 
 Secret rotation (section 1) is not recorded here.
+
+### C1 on a locked machine
+
+Tried on 2026-12-07 on Windows 11 with the installed 0.17.5, Chrome as the default browser
+and already running. The saver was started by Windows after its timeout, and Ctrl+R was
+pressed at the keyboard while process starts were recorded:
+
+```
+12:46:41.908  INFINI~1.SCR /s                      (started by winlogon.exe)
+12:46:51.491  chrome.exe --single-argument https://alpha.infinidream.ai/rc
+```
+
+- **The finding is confirmed:** the saver starts the browser from the keyboard and stays up.
+- **No bypass was seen.** No tab appeared and the launched process exited, with "On resume,
+  display logon screen" set and without it. With it set, nothing was visible or usable
+  before signing in. This stays Medium, not High.
+- **It depends on the browser.** The same build started with `/s` from the desktop session
+  did open the page in Chrome. A different default browser, or one not already running, was
+  not tried.
+
+**The fix** blocks only what opens a web page, by decision: the playback keys (next,
+previous, like, dislike, report, speed) keep working in the saver, so the review's
+"run no client commands" recommendation was not taken. The dream's web page command (V and
+the remote `web`, which closes N12) is refused in screensaver mode on every platform, and on
+Windows nothing opens a URL in that mode, which covers Ctrl+R and Ctrl+B. A new Windows-only
+test, `saver_keys_test.py`, starts the client with `/s` and checks all three.
+
+Not done: exiting when the saver loses focus, and a run of the fixed build installed as the
+system screensaver (it was tested started with `/s`). The Mac saver's key handling, which
+macOS should never reach, is to be removed in client
+[#1006](https://github.com/e-dream-ai/client/issues/1006).
 
 ### Other findings
 
@@ -86,7 +118,7 @@ Secret rotation (section 1) is not recorded here.
 |--------|----------|
 | Fixed | S5 (feature removed), S6, S7, S17, S18, S19, S23 (Swagger and Dockerfile), W3, W4, W6, W13, P11 |
 | Partly fixed | S8 (other users are reduced to public fields in responses, with #542; the queries still load the internal columns), S10 (REST origins exact; the socket handshake still has no Origin check), S11, S12, S13, S14, S15, S20, S22, P4, P5, P6, P7, P8, P14 |
-| Open | S9, S16, S21, W5, W7 to W12, W14, P3, P9, P10, P12, P13, P15 to P17, and all client findings (section 5 and section 6) |
+| Open | S9, S16, S21, W5, W7 to W12, W14, P3, P9, P10, P12, P13, P15 to P17, and all client findings (section 5 and section 6) except C1 and N12 |
 | Closed by shipping stage | S24 |
 
 Notes on the partly fixed rows:
@@ -107,7 +139,7 @@ Notes on the partly fixed rows:
 
 1. Check the report link in the admin page (W2) and add the socket Origin check (S10).
 2. Rotate the secrets listed in section 1 if not already done.
-3. Client 0.17.4 (recommendation 8; C1 is client#1005 and #1006, C2 is client#1007, C3 is client#1008), then the container and supply-chain items (P3, P9, P10).
+3. The next client release (recommendation 8): C1 is merged (client#1004) and needs releasing, with #1006 as its Mac cleanup; C2 is client#1007 and C3 is client#1008. Then the container and supply-chain items (P3, P9, P10).
 
 ---
 
