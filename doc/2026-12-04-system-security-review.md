@@ -64,8 +64,10 @@ and NSFW content, job prompts with local paths, internal URLs and hidden source 
 and report links. On production, the branches were confirmed to contain the fix commits, and
 the live API, image worker and web app were checked for the new headers and removed routes.
 Rows marked *read* below were not exercised. The follow-up was tested the same way on
-staging; on production, where only an admin test account exists, the deployment and the
-owner-field change were confirmed.
+staging. On production it was then checked read-only with an ordinary user account beside
+an admin account: list scoping, other users' votes and API keys, user fields, NSFW
+filtering, and the original video in playlist items and dream reads. The hidden-content
+checks were run on staging only, since they need content to be hidden for the test.
 
 ### The "fix first" list
 
