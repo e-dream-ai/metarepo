@@ -123,7 +123,7 @@ macOS should never reach, is to be removed in client
 | Open | S9, S16, S21, W5, W7 to W12, W14, P3, P9, P10, P12, P13, P15 to P17, and all client findings (section 5 and section 6) except C1 and N12 |
 | Closed by shipping stage | S24 |
 
-Notes on the partly fixed rows:
+Notes on the rows above:
 
 - **S11, S12:** new invite codes are longer and from a secure generator, the decrement is
   atomic and signup is rate limited. Old short codes still work, and the signup and
@@ -150,6 +150,11 @@ Notes on the partly fixed rows:
   as visible to all signed-in users, which is the intended rule for content; the worker
   still reads another user's original master when their visible dream is used as a source.
   Whether drafts should be owner-only is undecided.
+- **P9:** open, low priority
+  ([gpu-container-comfy#2](https://github.com/e-dream-ai/gpu-container-comfy/issues/2)).
+  The Hugging Face token is read-only and is not from an account the project controls, so
+  it cannot be rotated as recommendation 7 says. The fix is to replace it with a token
+  from a project account and pass it as a build secret.
 - **P5 to P8:** the worker accepts media URLs only from a host allow-list with size and time
   limits, validates Deforum and Disco settings, and Bull Board is read-only and needs a
   password of 16 characters or more. The GPU containers themselves are unchanged.
