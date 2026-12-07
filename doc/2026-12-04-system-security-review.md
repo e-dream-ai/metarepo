@@ -81,7 +81,9 @@ checks were run on staging only, since they need content to be hidden for the te
 | 6 | P2: ImageMagick on uploads | **Fixed**, *read*. Pillow with a fixed format list and a pixel cap, as a non-root user. The production RunPod endpoint runs the fixed image (`video:20261206160251`, checked in the console on 2026-12-07); the staging endpoint was not checked. |
 | 7 | C1: Windows screensaver hotkeys | **Fixed in `master`, tested; not yet released** (client [#1004](https://github.com/e-dream-ai/client/pull/1004), issue [#1005](https://github.com/e-dream-ai/client/issues/1005)). Rated: not a lock-screen bypass on the machine tried. See [C1 on a locked machine](#c1-on-a-locked-machine). |
 
-Secret rotation (section 1) is not recorded here.
+Secret rotation (section 1): not done, by decision. Section 1 asks for it only if a creator
+account outside the team ever existed in production; only a few trusted people had creator
+access before the fixes.
 
 ### C1 on a locked machine
 
@@ -161,8 +163,7 @@ Notes on the rows above:
 
 ### Next
 
-1. Rotate the secrets listed in section 1 if not already done.
-2. The next client release (recommendation 8): C1 is merged (client#1004) and needs releasing, with #1006 as its Mac cleanup; C2 is client#1007 and C3 is client#1008. Then the container and supply-chain items (P3, P9, P10).
+1. The next client release (recommendation 8): C1 is merged (client#1004) and needs releasing, with #1006 as its Mac cleanup; C2 is client#1007 and C3 is client#1008. Then the container and supply-chain items (P3, P9, P10).
 
 ---
 
