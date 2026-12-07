@@ -43,11 +43,12 @@ database schema, `deforum-studio`, and the Disco Diffusion container.
 
 ## Status as of 2026-12-07
 
-Fixes went to staging on 2026-12-06 and to production on 2026-12-07.
+Fixes went to staging on 2026-12-06 and to production on 2026-12-07. A follow-up for the
+gaps found while testing (backend #542) reached production later the same day.
 
 | Repo | Pull requests |
 |------|---------------|
-| `backend` | [#539](https://github.com/e-dream-ai/backend/pull/539), [#540](https://github.com/e-dream-ai/backend/pull/540) to `stage`; [#541](https://github.com/e-dream-ai/backend/pull/541) to `main`. Follow-up [#542](https://github.com/e-dream-ai/backend/pull/542) is open against `stage`. |
+| `backend` | [#539](https://github.com/e-dream-ai/backend/pull/539), [#540](https://github.com/e-dream-ai/backend/pull/540) to `stage`; [#541](https://github.com/e-dream-ai/backend/pull/541) to `main`. Follow-up [#542](https://github.com/e-dream-ai/backend/pull/542) to `stage`, then [#543](https://github.com/e-dream-ai/backend/pull/543) to `main`, both on 2026-12-07. |
 | `worker` | [#86](https://github.com/e-dream-ai/worker/pull/86) to `stage`; [#87](https://github.com/e-dream-ai/worker/pull/87) to `main` |
 | `frontend` | [#844](https://github.com/e-dream-ai/frontend/pull/844) to `stage`; [#845](https://github.com/e-dream-ai/frontend/pull/845) to `main`, which also ships the post-split app to production |
 | `shared` | [#8](https://github.com/e-dream-ai/shared/pull/8), published as 0.2.2 and taken by both web apps |
@@ -61,7 +62,9 @@ the image worker, extra fields on update requests, list and read endpoints again
 and NSFW content, job prompts with local paths, internal URLs and hidden source dreams, CORS
 and report links. On production, the branches were confirmed to contain the fix commits, and
 the live API, image worker and web app were checked for the new headers and removed routes.
-Rows marked *read* below were not exercised.
+Rows marked *read* below were not exercised. The follow-up was tested the same way on
+staging; on production, where only an admin test account exists, the deployment and the
+owner-field change were confirmed.
 
 ### The "fix first" list
 
@@ -70,7 +73,7 @@ Rows marked *read* below were not exercised.
 | 1 | S1: uploads served as active content | **Fixed, tested.** Uploads are checked by content and SVG is dropped. The image worker serves only image, video and audio types inline, everything else as an attachment, with `nosniff` and a sandbox CSP on every response. CORS is an exact-origin list. |
 | 2 | S2: validator discards its result | **Fixed, tested.** The stripped body is used, and each update handler takes an explicit field list. Not done: `signKey` still signs any key, and the worker still writes `status` and `original_video` through the update route as an admin. |
 | 3 | P1: worker reads local files | **Fixed, tested** at the backend, *read* in the worker. The local-path and base64 branches are gone and the job is built from a per-algorithm schema, not the raw prompt. |
-| 4 | S3, S4: visibility on reads | **Mostly fixed, tested** for S3; S4 *read*. One visibility rule now covers the lists, the client endpoints, add-item and the current dream and playlist. Three gaps found in testing are closed by backend #542. |
+| 4 | S3, S4: visibility on reads | **Mostly fixed, tested** for S3; S4 *read*. One visibility rule now covers the lists, the client endpoints, add-item and the current dream and playlist. Testing found three gaps, closed by backend #542 and re-tested: a dream's original video was returned with playlist items to users who do not own it, a hidden playlist was readable through the desktop-client endpoint, and a playlist owner's email appeared in the single-dream read. |
 | 5 | W1, W2: script sinks in the web app | **W1 fixed** by shipping the stage app. **W2 partly:** the backend accepts only http(s) report links, but the admin page still renders the stored link unchecked. |
 | 6 | P2: ImageMagick on uploads | **Fixed**, *read*. Pillow with a fixed format list and a pixel cap, as a non-root user. Not checked: that the RunPod endpoint runs the new image. |
 | 7 | C1: Windows screensaver hotkeys | **Open.** The client was not part of this round. |
@@ -82,7 +85,7 @@ Secret rotation (section 1) is not recorded here.
 | Status | Findings |
 |--------|----------|
 | Fixed | S5 (feature removed), S6, S7, S17, S18, S19, S23 (Swagger and Dockerfile), W3, W4, W6, W13, P11 |
-| Partly fixed | S8 (public projection for other users; the rest is in #542), S10 (REST origins exact; the socket handshake still has no Origin check), S11, S12, S13, S14, S15, S20, S22, P4, P5, P6, P7, P8, P14 |
+| Partly fixed | S8 (other users are reduced to public fields in responses, with #542; the queries still load the internal columns), S10 (REST origins exact; the socket handshake still has no Origin check), S11, S12, S13, S14, S15, S20, S22, P4, P5, P6, P7, P8, P14 |
 | Open | S9, S16, S21, W5, W7 to W12, W14, P3, P9, P10, P12, P13, P15 to P17, and all client findings (section 5 and section 6) |
 | Closed by shipping stage | S24 |
 
@@ -102,10 +105,9 @@ Notes on the partly fixed rows:
 
 ### Next
 
-1. Merge backend #542.
-2. Check the report link in the admin page (W2) and add the socket Origin check (S10).
-3. Rotate the secrets listed in section 1 if not already done.
-4. Client 0.17.4 (recommendation 8), then the container and supply-chain items (P3, P9, P10).
+1. Check the report link in the admin page (W2) and add the socket Origin check (S10).
+2. Rotate the secrets listed in section 1 if not already done.
+3. Client 0.17.4 (recommendation 8; C1 is client#1005 and #1006, C2 is client#1007, C3 is client#1008), then the container and supply-chain items (P3, P9, P10).
 
 ---
 
