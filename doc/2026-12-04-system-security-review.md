@@ -118,8 +118,8 @@ macOS should never reach, is to be removed in client
 
 | Status | Findings |
 |--------|----------|
-| Fixed | S5 (feature removed), S6, S7, S15 (see the note below), S17, S18, S19, S23 (Swagger and Dockerfile), W3, W4, W6, W13, P11 |
-| Partly fixed | S8 (other users are reduced to public fields in responses, with #542; the queries still load the internal columns), S10 (REST origins exact; the socket handshake still has no Origin check), S11, S12, S13, S14, S20, S22, P4, P5, P6, P7, P8, P14 |
+| Fixed | S5 (feature removed), S6, S7, S8 (see the note below), S15 (see the note below), S17, S18, S19, S23 (Swagger and Dockerfile), W3, W4, W6, W13, P11 |
+| Partly fixed | S10 (REST origins exact; the socket handshake still has no Origin check), S11, S12, S13, S14, S20, S22, P4, P5, P6, P7, P8, P14 |
 | Open | S9, S16, S21, W5, W7 to W12, W14, P3, P9, P10, P12, P13, P15 to P17, and all client findings (section 5 and section 6) except C1 and N12 |
 | Closed by shipping stage | S24 |
 
@@ -130,6 +130,11 @@ Notes on the partly fixed rows:
   magic-code endpoints still answer differently for a known account.
 - **S14:** helmet, `trust proxy`, a cap on multipart `parts` and limiters on sign-in, signup
   and reports. There is no general limiter and `state_sync` is still stored unvalidated.
+- **S8:** not a problem as it stands. A sweep of 30 read endpoints on staging as a non-admin
+  found no internal field on any other user: they come back as id, uuid, name, description
+  and avatar, plus role on a profile. The queries still load the internal columns and a
+  filter removes them when the response is built, so selecting only public columns in the
+  queries is left as hardening.
 - **S15:** not a problem as it stands. The preview endpoint and the progress room now refuse
   hidden dreams, and NSFW dreams for viewers with NSFW off (tested for the endpoint, *read*
   for the socket). Render progress and preview frames of any other dream are open to all
