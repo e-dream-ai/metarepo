@@ -77,7 +77,7 @@ checks were run on staging only, since they need content to be hidden for the te
 | 2 | S2: validator discards its result | **Fixed, tested.** The stripped body is used, and each update handler takes an explicit field list. Not done: `signKey` still signs any key, and the worker still writes `status` and `original_video` through the update route as an admin. |
 | 3 | P1: worker reads local files | **Fixed, tested** at the backend, *read* in the worker. The local-path and base64 branches are gone and the job is built from a per-algorithm schema, not the raw prompt. |
 | 4 | S3, S4: visibility on reads | **Mostly fixed, tested** for S3; S4 *read*. One visibility rule now covers the lists, the client endpoints, add-item and the current dream and playlist. Testing found three gaps, closed by backend #542 and re-tested: a dream's original video was returned with playlist items to users who do not own it, a hidden playlist was readable through the desktop-client endpoint, and a playlist owner's email appeared in the single-dream read. |
-| 5 | W1, W2: script sinks in the web app | **W1 fixed** by shipping the stage app. **W2 partly:** the backend accepts only http(s) report links, but the admin page still renders the stored link unchecked. |
+| 5 | W1, W2: script sinks in the web app | **Fixed.** W1 by shipping the stage app. W2 because the backend accepts only http(s) report links (tested), production now runs React 19, which does not follow script-scheme links, and no stored report on staging or production has a non-http link (all checked on 2026-12-07). The admin page still renders the stored link as given, which is now an ordinary web link. |
 | 6 | P2: ImageMagick on uploads | **Fixed**, *read*. Pillow with a fixed format list and a pixel cap, as a non-root user. The production RunPod endpoint runs the fixed image (`video:20261206160251`, checked in the console on 2026-12-07); the staging endpoint was not checked. |
 | 7 | C1: Windows screensaver hotkeys | **Fixed in `master`, tested; not yet released** (client [#1004](https://github.com/e-dream-ai/client/pull/1004), issue [#1005](https://github.com/e-dream-ai/client/issues/1005)). Rated: not a lock-screen bypass on the machine tried. See [C1 on a locked machine](#c1-on-a-locked-machine). |
 
@@ -156,9 +156,8 @@ Notes on the partly fixed rows:
 
 ### Next
 
-1. Check the report link in the admin page (W2).
-2. Rotate the secrets listed in section 1 if not already done.
-3. The next client release (recommendation 8): C1 is merged (client#1004) and needs releasing, with #1006 as its Mac cleanup; C2 is client#1007 and C3 is client#1008. Then the container and supply-chain items (P3, P9, P10).
+1. Rotate the secrets listed in section 1 if not already done.
+2. The next client release (recommendation 8): C1 is merged (client#1004) and needs releasing, with #1006 as its Mac cleanup; C2 is client#1007 and C3 is client#1008. Then the container and supply-chain items (P3, P9, P10).
 
 ---
 
