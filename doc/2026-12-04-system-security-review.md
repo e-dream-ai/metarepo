@@ -1,8 +1,10 @@
 # System Security Review: client, backend, web apps, job pipeline
 
 **Date:** 2026-12-04
-**Keep this private until the HIGH and CRITICAL items are fixed.** `metarepo` and most of the
-repos named here are public, and several findings can be used by any signed-in user.
+**Status:** updated 2026-12-07. The critical finding and the high-severity server findings
+are fixed and deployed to production; see [Status as of 2026-12-07](#status-as-of-2026-12-07)
+below. The rest of this document is the review as written on 2026-12-04 and describes the
+code before the fixes.
 
 **Scope:**
 
@@ -36,6 +38,74 @@ from a test.
 **Not covered:** git history (the clones are depth 1, so no secret scan of history), the live
 configuration of Cloudflare, R2, WorkOS, Heroku and RunPod, GitHub org settings, the live
 database schema, `deforum-studio`, and the Disco Diffusion container.
+
+---
+
+## Status as of 2026-12-07
+
+Fixes went to staging on 2026-12-06 and to production on 2026-12-07.
+
+| Repo | Pull requests |
+|------|---------------|
+| `backend` | [#539](https://github.com/e-dream-ai/backend/pull/539), [#540](https://github.com/e-dream-ai/backend/pull/540) to `stage`; [#541](https://github.com/e-dream-ai/backend/pull/541) to `main`. Follow-up [#542](https://github.com/e-dream-ai/backend/pull/542) is open against `stage`. |
+| `worker` | [#86](https://github.com/e-dream-ai/worker/pull/86) to `stage`; [#87](https://github.com/e-dream-ai/worker/pull/87) to `main` |
+| `frontend` | [#844](https://github.com/e-dream-ai/frontend/pull/844) to `stage`; [#845](https://github.com/e-dream-ai/frontend/pull/845) to `main`, which also ships the post-split app to production |
+| `shared` | [#8](https://github.com/e-dream-ai/shared/pull/8), published as 0.2.2 and taken by both web apps |
+| `cf-image-worker` | [#5](https://github.com/e-dream-ai/cf-image-worker/pull/5) |
+| `video` | [#67](https://github.com/e-dream-ai/video/pull/67) |
+
+**How this was checked.** Every fix was re-read on the merged branch. The backend, worker and
+image-worker fixes were then tested on staging with a non-admin creator account and an admin
+account: hostile uploads, hostile objects placed in the staging bucket and fetched through
+the image worker, extra fields on update requests, list and read endpoints against hidden
+and NSFW content, job prompts with local paths, internal URLs and hidden source dreams, CORS
+and report links. On production, the branches were confirmed to contain the fix commits, and
+the live API, image worker and web app were checked for the new headers and removed routes.
+Rows marked *read* below were not exercised.
+
+### The "fix first" list
+
+| Order | Finding | Status |
+|-------|---------|--------|
+| 1 | S1: uploads served as active content | **Fixed, tested.** Uploads are checked by content and SVG is dropped. The image worker serves only image, video and audio types inline, everything else as an attachment, with `nosniff` and a sandbox CSP on every response. CORS is an exact-origin list. |
+| 2 | S2: validator discards its result | **Fixed, tested.** The stripped body is used, and each update handler takes an explicit field list. Not done: `signKey` still signs any key, and the worker still writes `status` and `original_video` through the update route as an admin. |
+| 3 | P1: worker reads local files | **Fixed, tested** at the backend, *read* in the worker. The local-path and base64 branches are gone and the job is built from a per-algorithm schema, not the raw prompt. |
+| 4 | S3, S4: visibility on reads | **Mostly fixed, tested** for S3; S4 *read*. One visibility rule now covers the lists, the client endpoints, add-item and the current dream and playlist. Three gaps found in testing are closed by backend #542. |
+| 5 | W1, W2: script sinks in the web app | **W1 fixed** by shipping the stage app. **W2 partly:** the backend accepts only http(s) report links, but the admin page still renders the stored link unchecked. |
+| 6 | P2: ImageMagick on uploads | **Fixed**, *read*. Pillow with a fixed format list and a pixel cap, as a non-root user. Not checked: that the RunPod endpoint runs the new image. |
+| 7 | C1: Windows screensaver hotkeys | **Open.** The client was not part of this round. |
+
+Secret rotation (section 1) is not recorded here.
+
+### Other findings
+
+| Status | Findings |
+|--------|----------|
+| Fixed | S5 (feature removed), S6, S7, S17, S18, S19, S23 (Swagger and Dockerfile), W3, W4, W6, W13, P11 |
+| Partly fixed | S8 (public projection for other users; the rest is in #542), S10 (REST origins exact; the socket handshake still has no Origin check), S11, S12, S13, S14, S15, S20, S22, P4, P5, P6, P7, P8, P14 |
+| Open | S9, S16, S21, W5, W7 to W12, W14, P3, P9, P10, P12, P13, P15 to P17, and all client findings (section 5 and section 6) |
+| Closed by shipping stage | S24 |
+
+Notes on the partly fixed rows:
+
+- **S11, S12:** new invite codes are longer and from a secure generator, the decrement is
+  atomic and signup is rate limited. Old short codes still work, and the signup and
+  magic-code endpoints still answer differently for a known account.
+- **S14:** helmet, `trust proxy`, a cap on multipart `parts` and limiters on sign-in, signup
+  and reports. There is no general limiter and `state_sync` is still stored unvalidated.
+- **S15, P4:** hidden and NSFW content is refused. Any other dream is treated as visible to
+  all signed-in users, which is the intended rule for content; whether drafts should be
+  owner-only is undecided.
+- **P5 to P8:** the worker accepts media URLs only from a host allow-list with size and time
+  limits, validates Deforum and Disco settings, and Bull Board is read-only and needs a
+  password of 16 characters or more. The GPU containers themselves are unchanged.
+
+### Next
+
+1. Merge backend #542.
+2. Check the report link in the admin page (W2) and add the socket Origin check (S10).
+3. Rotate the secrets listed in section 1 if not already done.
+4. Client 0.17.4 (recommendation 8), then the container and supply-chain items (P3, P9, P10).
 
 ---
 
