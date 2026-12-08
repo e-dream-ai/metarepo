@@ -15,6 +15,54 @@ security; this document covers correctness, robustness and performance.
 | [Linux](#linux) | 2026-12-06 | `3125eda4` (#982) | Done |
 | [Cross-platform](#cross-platform) | 2026-12-06 | `3125eda4` (#982) | Done |
 
+## Status as of 2026-12-07
+
+Fifteen findings are fixed in client `master` (at `372939d1`), none of them released yet. They were
+the easy wins from the "Confirmed" lists of the Windows and cross-platform sections; nothing from the
+macOS or Linux sections has been fixed. Security findings fixed the same day (C1 to C3 of the
+system security review) are recorded there, not here.
+
+| # | Fix | Pull request | Test |
+|---|-----|--------------|------|
+| X1 | The status ping copies the playing dream's uuid and fps under the player's lock, instead of keeping a pointer to the clip | [#989](https://github.com/e-dream-ai/client/pull/989) | None |
+| X2 | A null check after `PlayNextDream()` when the playlist changes in a seamless transition | [#990](https://github.com/e-dream-ai/client/pull/990) | None |
+| X3 | `Perform()` reports failure when curl failed, even after a 200 status | [#991](https://github.com/e-dream-ai/client/pull/991) | None |
+| X6 | The `stream_index` check moved to right after `av_read_frame`, before the packet is decoded | [#992](https://github.com/e-dream-ai/client/pull/992) | None (see below) |
+| X8 | A `settings.json` that doesn't parse is no longer logged (only its path, size and the error), and is kept as `settings.json.corrupt` instead of being overwritten | [#988](https://github.com/e-dream-ai/client/pull/988) | `corrupt_settings_test.py` |
+| X9 | Skip back sends its state update before returning | [#993](https://github.com/e-dream-ai/client/pull/993) | None |
+| X34 | The `user:pass@` part of an unusable proxy string is stripped before it is logged | [#994](https://github.com/e-dream-ai/client/pull/994) | None |
+| X36 | The first `Set` of a new string setting stores the value | [#995](https://github.com/e-dream-ai/client/pull/995) | None |
+| W3 | **Removed instead of fixed:** the battery check, on every platform | [#996](https://github.com/e-dream-ai/client/pull/996) | None |
+| W4 | `s_shutdownCancelled` is `inline`, so the whole program shares one | [#997](https://github.com/e-dream-ai/client/pull/997) | None |
+| W10 | The `/p` preview pump stops when `GetMessageW` returns -1 | [#998](https://github.com/e-dream-ai/client/pull/998) | None |
+| W20 | **Half fixed:** the email comparison ignores case | [#1000](https://github.com/e-dream-ai/client/pull/1000) | None |
+| W23 | `release.py` stops when it can't check the release, and replaces files only on a prerelease or draft | [#1002](https://github.com/e-dream-ai/client/pull/1002) | None |
+| W27 | Settings doesn't open while the first-run wizard is showing | [#999](https://github.com/e-dream-ai/client/pull/999) | None |
+| W28 | The GPU wait before a seek ends on a failed `GetData` or after 500 ms | [#1001](https://github.com/e-dream-ai/client/pull/1001) | None |
+
+Notes on the rows above:
+
+- **How they were checked.** The fixes were built together on Windows (Release x64), one build for
+  the cross-platform set and one for the Windows set, not each branch alone, and the mock-server
+  tests `e2e`, `commands`, `bad_setting` and `timeout` passed on both. None was built on Mac or
+  Linux, including the shared-code fixes and the Mac half of W3. W23 was only syntax-checked; it
+  should be watched on the next release. Except for X8, the fixed paths were not exercised.
+- **W3** turned out to matter less than written: the result of the battery check was stored in a
+  string that nothing read, and what used it (half speed on battery) had been commented out since
+  2011. So the check was deleted on Windows and Mac instead (Linux never had one), which also
+  removes a per-frame power-source query on the Mac.
+- **W20:** only the case-sensitive comparison is fixed. The first half, `g_hasPreviousLoginEmail`
+  being cleared on every Settings open so that a different account isn't noticed, is still open.
+- **X6:** a test with an audio track was written and then dropped: the videos have no audio
+  tracks and won't (sound will come from the microphone), so the fix stands without one.
+- **X36** is milder than written: settings are loaded several times at startup, so the empty
+  value heals itself. The fix stands, but the test written for it passed on the old build too and
+  was dropped.
+- **Related, found while testing:** signing out with no email session does nothing at all, a wider
+  form of X7. It is in client [#1012](https://github.com/e-dream-ai/client/issues/1012), with the removal of API-key sign-in.
+- **Not filed:** none of the open findings has a GitHub issue; this document is the list. M2
+  (the `www.apple.com` reachability check every 0.5 s) is related to client [#737](https://github.com/e-dream-ai/client/issues/737).
+
 ---
 
 ## Windows
