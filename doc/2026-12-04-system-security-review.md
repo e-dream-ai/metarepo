@@ -1,8 +1,8 @@
 # System Security Review: client, backend, web apps, job pipeline
 
 **Date:** 2026-12-04
-**Status:** updated 2026-12-07. The critical finding and the high-severity server findings
-are fixed and deployed to production; see [Status as of 2026-12-07](#status-as-of-2026-12-07)
+**Status:** updated 2026-12-08. The critical finding and the high-severity server findings
+are fixed and deployed to production; see [Status as of 2026-12-08](#status-as-of-2026-12-08)
 below. The rest of this document is the review as written on 2026-12-04 and describes the
 code before the fixes.
 
@@ -41,20 +41,28 @@ database schema, `deforum-studio`, and the Disco Diffusion container.
 
 ---
 
-## Status as of 2026-12-07
+## Status as of 2026-12-08
 
 Fixes went to staging on 2026-12-06 and to production on 2026-12-07. A follow-up for the
 gaps found while testing (backend #542) reached production later the same day.
 
+On 2026-12-08 a looping Windows 0.17.3 client (client
+[#1047](https://github.com/e-dream-ai/client/issues/1047)) sent 40 to 100 socket pings a
+second and took production down for about 40 minutes: each ping wrote the same user row and
+held a database connection. Socket rate limits (S14) and a ping-write throttle reached
+production the same day, along with Deforum's source-video input (P4). Client fixes for the
+C3 remainder on the Mac, N8, N14, N18 and C9 were merged to `master`. These were *read* in
+the pull requests and on the merged branches; none was re-tested for this update.
+
 | Repo | Pull requests |
 |------|---------------|
-| `backend` | [#539](https://github.com/e-dream-ai/backend/pull/539), [#540](https://github.com/e-dream-ai/backend/pull/540) to `stage`; [#541](https://github.com/e-dream-ai/backend/pull/541) to `main`. Follow-up [#542](https://github.com/e-dream-ai/backend/pull/542) to `stage`, then [#543](https://github.com/e-dream-ai/backend/pull/543) to `main`, both on 2026-12-07. |
-| `worker` | [#86](https://github.com/e-dream-ai/worker/pull/86) to `stage`; [#87](https://github.com/e-dream-ai/worker/pull/87) to `main` |
+| `backend` | [#539](https://github.com/e-dream-ai/backend/pull/539), [#540](https://github.com/e-dream-ai/backend/pull/540) to `stage`; [#541](https://github.com/e-dream-ai/backend/pull/541) to `main`. Follow-up [#542](https://github.com/e-dream-ai/backend/pull/542) to `stage`, then [#543](https://github.com/e-dream-ai/backend/pull/543) to `main`, both on 2026-12-07. On 2026-12-08: [#545](https://github.com/e-dream-ai/backend/pull/545) (Deforum source, P4), [#546](https://github.com/e-dream-ai/backend/pull/546) (ping-write throttle) and [#548](https://github.com/e-dream-ai/backend/pull/548) (socket rate limit, S14) to `stage`, then [#547](https://github.com/e-dream-ai/backend/pull/547) and [#549](https://github.com/e-dream-ai/backend/pull/549) to `main`. |
+| `worker` | [#86](https://github.com/e-dream-ai/worker/pull/86) to `stage`; [#87](https://github.com/e-dream-ai/worker/pull/87) to `main`. On 2026-12-08: Deforum source video [#88](https://github.com/e-dream-ai/worker/pull/88) to [#91](https://github.com/e-dream-ai/worker/pull/91) to `stage`, then [#92](https://github.com/e-dream-ai/worker/pull/92) to `main` |
 | `frontend` | [#844](https://github.com/e-dream-ai/frontend/pull/844) to `stage`; [#845](https://github.com/e-dream-ai/frontend/pull/845) to `main`, which also ships the post-split app to production |
 | `shared` | [#8](https://github.com/e-dream-ai/shared/pull/8), published as 0.2.2 and taken by both web apps |
 | `cf-image-worker` | [#5](https://github.com/e-dream-ai/cf-image-worker/pull/5) |
 | `video` | [#67](https://github.com/e-dream-ai/video/pull/67) |
-| `client` | To `master`, not yet in a release: [#1004](https://github.com/e-dream-ai/client/pull/1004) (C1); [#1009](https://github.com/e-dream-ai/client/pull/1009) and commit `2a49de8e` (C2); [#1011](https://github.com/e-dream-ai/client/pull/1011) (C3) |
+| `client` | To `master`, not yet in a release: [#1004](https://github.com/e-dream-ai/client/pull/1004) (C1); [#1009](https://github.com/e-dream-ai/client/pull/1009) and commit `2a49de8e` (C2); [#1011](https://github.com/e-dream-ai/client/pull/1011) (C3); [#1026](https://github.com/e-dream-ai/client/pull/1026) and [#1046](https://github.com/e-dream-ai/client/pull/1046) (C3 on the Mac); [#988](https://github.com/e-dream-ai/client/pull/988) (N18); [#994](https://github.com/e-dream-ai/client/pull/994) (N14, in part); [#1002](https://github.com/e-dream-ai/client/pull/1002) (C9, in part). Released in 0.17.5 (2026-12-06): the earlier client review's fixes, Sparkle 2.10.1 (#14) and the removal of the proxy settings (N8) |
 
 **How this was checked.** Every fix was re-read on the merged branch. The backend, worker and
 image-worker fixes were then tested on staging with a non-admin creator account and an admin
@@ -120,9 +128,9 @@ macOS should never reach, is to be removed in client
 
 | Status | Findings |
 |--------|----------|
-| Fixed | S5 (feature removed), S6, S7, S8, S10, S11 and S15 (see the notes below), S17, S18, S19, S23 (Swagger and Dockerfile), W3, W4, W6, W13, P11 |
-| Partly fixed | S12, S13, S14, S20, S22, P4, P5, P6, P7, P8, P14, C2, C3, N9 |
-| Open | S9, S16, S21, W5, W7 to W12, W14, P3, P9, P10, P12, P13, P15 to P17, and all client findings (section 5 and section 6) except C1, C2, C3, N9 and N12 |
+| Fixed | S5 (feature removed), S6, S7, S8, S10, S11 and S15 (see the notes below), S17, S18, S19, S23 (Swagger and Dockerfile), W3, W4, W6, W13, P11, N18 (in `master`) |
+| Partly fixed | S12, S13, S14, S20, S22, P4, P5, P6, P7, P8, P14, C2, C3, C9, N8, N9, N14, #14 |
+| Open | S9, S16, S21, S25 (new, below), W5, W7 to W12, W14, P3, P9, P10, P12, P13, P15 to P17, and all client findings (section 5 and section 6) except C1, C2, C3, C9, N8, N9, N12, N14, N18 and #14 |
 | Closed by shipping stage | S24 |
 
 Notes on the rows above:
@@ -135,7 +143,17 @@ Notes on the rows above:
 - **S12:** email search is admin-only and sign-in and signup are rate limited. The signup
   and magic-code endpoints still answer differently for a known account.
 - **S14:** helmet, `trust proxy`, a cap on multipart `parts` and limiters on sign-in, signup
-  and reports. There is no general limiter and `state_sync` is still stored unvalidated.
+  and reports. Since 2026-12-08 every socket is limited to 10 events a second with a burst of
+  30, and the excess is dropped and logged (backend #548); a ping writes the user row at most
+  once a minute per user and is rebroadcast at most once a second per socket (#546). There
+  is still no general REST limiter, and `state_sync` is still stored in Redis unvalidated;
+  Socket.IO's default 1 MB message cap is its only size limit.
+- **S25 (new, Low):** the socket's per-packet account check lets the packet through when it
+  cannot reach the database (`socket.use` in `remoteControlConnectionListener`, noted in
+  backend #546). In the 2026-12-08 outage this is why soft-deleting the flooding account did
+  not disconnect its socket until the dyno restarted. Failing closed would disconnect every
+  user during a database hiccup; with the rate limits in place it was left as is, to be
+  decided.
 - **S8:** not a problem as it stands. A sweep of 30 read endpoints on staging as a non-admin
   found no internal field on any other user: they come back as id, uuid, name, description
   and avatar, plus role on a profile. The queries still load the internal columns and a
@@ -155,7 +173,11 @@ Notes on the rows above:
 - **P4:** a hidden or NSFW-blocked dream is refused as a source. Any other dream is treated
   as visible to all signed-in users, which is the intended rule for content; the worker
   still reads another user's original master when their visible dream is used as a source.
-  Whether drafts should be owner-only is undecided.
+  Since 2026-12-08 Deforum also takes a `source_dream_uuid` (a dream UUID, or an https URL
+  on the worker's allowed hosts) and renders over that video (backend #545, worker #88 to
+  #91). The backend's source-visibility check covers it, and it uses the source dream's
+  original upload, by decision. #545 also settles the drafts question: any dream the user
+  can see may be a source.
 - **P9:** open, low priority
   ([gpu-container-comfy#2](https://github.com/e-dream-ai/gpu-container-comfy/issues/2)).
   The Hugging Face token is read-only and is not from an account the project controls, so
@@ -182,13 +204,36 @@ Notes on the rows above:
   refused) and against alpha (a real signed link streams as before). When re-checked, the
   old Windows build opened and read a `file:` URL but kept nothing, because a file has no
   HTTP status; a network share and a redirect were not tried. Not tested: Mac, Linux, the
-  screensaver, and the decoder and redirect changes on their own. Still open: curl is
-  still built with the other protocols on Windows, and the Mac uses the system libcurl
-  (client [#1010](https://github.com/e-dream-ai/client/issues/1010)).
+  screensaver, and the decoder and redirect changes on their own. The Mac part is closed:
+  the app linked the system libcurl but compiled against vcpkg's curl headers; vcpkg's curl
+  is now removed from the Mac build, so the headers match the library it links (client
+  [#1026](https://github.com/e-dream-ai/client/pull/1026), [#1046](https://github.com/e-dream-ai/client/pull/1046), issue [#1010](https://github.com/e-dream-ai/client/issues/1010) closed). The system libcurl (8.7.1)
+  honours the per-handle https limit. Still open: curl is still built with the other
+  protocols on Windows (#1008).
+- **Other client items**, from the client code review and the 0.17.5 release:
+  - **N8:** the proxy settings, and with them the stored proxy password, are gone in favour
+    of the system proxy (client #972, released in 0.17.5). The session and API key are still
+    plaintext in `settings.json`; removing API-key sign-in is client
+    [#1012](https://github.com/e-dream-ai/client/issues/1012), open.
+  - **N18:** fixed in `master` (client #988). A `settings.json` that cannot be parsed is
+    renamed to `settings.json.corrupt` before anything is written, and only its path, size
+    and the parser's error are logged; before, the whole file, session included, was logged
+    and then overwritten.
+  - **N14:** in part (client #994): a proxy's `user:pass@` is no longer logged by the
+    socket. Signed links and raw server replies are still logged.
+  - **C9:** in part (client #1002): `release.py` stops when it cannot read the release, and
+    passes `--clobber` only for a prerelease or draft, so a final release's exe can no
+    longer be replaced by accident. Windows and Linux users are still not told about updates.
+  - **#14:** official Sparkle 2.10.1 replaces 2.9.0-beta.1 (client #968, released in
+    0.17.5). The unused `MacBuild/Package/Scripts` (`preinstall`, `RemoveElectricSheep2`)
+    and 42 vendored `.a` files remain.
 
 ### Next
 
-1. The next client release (recommendation 8): C1 (client#1004), C2 (client#1009) and C3 (client#1011) are merged and need releasing, with #1006 as C1's Mac cleanup. Left over: the AppImage build with the C2 change has not been run, and curl's extra protocols (client#1008) and the Mac's system libcurl (client#1010) are open. Then the container and supply-chain items (P3, P9, P10).
+1. The next client release (recommendation 8): C1 (client#1004), C2 (client#1009), C3 (client#1011, #1026, #1046), N18 (#988) and the partial N14 and C9 fixes are merged to `master`, which is 33 commits past 0.17.5, and need releasing, with #1006 as C1's Mac cleanup. Left over: the AppImage build with the C2 change has not been run, and curl's extra protocols on Windows (client#1008) are open.
+2. The container keys and supply chain (P3, P9, P10), then expiring signed URLs (S9), the S2 remainder (`signKey` and the worker's admin writes) and API-key storage (S16).
+3. Decide S25 (fail open or closed on the socket account check) and validate `state_sync` (S14).
+4. Housekeeping: frontend [#44](https://github.com/e-dream-ai/frontend/issues/44) (clickjacking) can be closed, since `frame-ancestors 'none'` ships on `main` (W3). General credential rotation and an access review are tracked as hygiene in metarepo [#8](https://github.com/e-dream-ai/metarepo/issues/8).
 
 ---
 
@@ -597,6 +642,10 @@ All were re-read at `3f9d7d09` and are accurate, with these changes.
 | N20 | CI interpolates `${{ github.ref }}`; actions pinned by tag. | The scheme it builds no longer exists, so the job probably fails. |
 | N21 | ATS exceptions for dead domains. | In both screensaver plists. |
 | N22 | vcpkg baseline from 2026-03-14. | None. |
+
+*Update 2026-12-08: the earlier review's fixes, the Linux command-injection fix (#961)
+included, shipped in 0.17.4 (prerelease, 2026-12-05) and 0.17.5 (released 2026-12-06), so the
+first point below no longer holds.*
 
 Not finished from the fixes: no fix is in a tagged release, so 0.17.1 to 0.17.3 still carry
 the Linux command injection; the Linux run of the test suite was in progress when this was
