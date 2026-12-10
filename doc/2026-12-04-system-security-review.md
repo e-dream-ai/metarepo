@@ -1,9 +1,9 @@
 # System Security Review: client, backend, web apps, job pipeline
 
 **Date:** 2026-12-04
-**Status:** updated 2026-12-08. The critical finding and the high-severity server findings
+**Status:** updated 2026-12-10. The critical finding and the high-severity server findings
 are fixed and deployed to production; see [Status as of 2026-12-08](#status-as-of-2026-12-08)
-below. The rest of this document is the review as written on 2026-12-04 and describes the
+and [Update 2026-12-10](#update-2026-12-10) below. The rest of this document is the review as written on 2026-12-04 and describes the
 code before the fixes.
 
 **Scope:**
@@ -63,6 +63,52 @@ the pull requests and on the merged branches; none was re-tested for this update
 | `cf-image-worker` | [#5](https://github.com/e-dream-ai/cf-image-worker/pull/5) |
 | `video` | [#67](https://github.com/e-dream-ai/video/pull/67) |
 | `client` | To `master`, not yet in a release: [#1004](https://github.com/e-dream-ai/client/pull/1004) (C1); [#1009](https://github.com/e-dream-ai/client/pull/1009) and commit `2a49de8e` (C2); [#1011](https://github.com/e-dream-ai/client/pull/1011) (C3); [#1026](https://github.com/e-dream-ai/client/pull/1026) and [#1046](https://github.com/e-dream-ai/client/pull/1046) (C3 on the Mac); [#988](https://github.com/e-dream-ai/client/pull/988) (N18); [#994](https://github.com/e-dream-ai/client/pull/994) (N14, in part); [#1002](https://github.com/e-dream-ai/client/pull/1002) (C9, in part). Released in 0.17.5 (2026-12-06): the earlier client review's fixes, Sparkle 2.10.1 (#14) and the removal of the proxy settings (N8) |
+
+### Update 2026-12-10
+
+No server-side security change since 2026-12-08. What did change, *read* in the pull requests:
+
+- **Backend:** `POST /v1/client/hello` (backend [#551](https://github.com/e-dream-ai/backend/pull/551)
+  to `stage`, [#553](https://github.com/e-dream-ai/backend/pull/553) to `main`, both 2026-12-10),
+  beside the unchanged GET. Same authentication and roles; it returns the caller's own quota,
+  NSFW setting and the time of their last vote change. New clients send it at sign-in and then
+  once an hour.
+- **Worker:** Deforum hybrid motion ([#94](https://github.com/e-dream-ai/worker/pull/94)) and
+  AnimateDiff over a source video ([#95](https://github.com/e-dream-ai/worker/pull/95)), on
+  `stage` only. The backend's AnimateDiff job schema does not accept `source_dream_uuid` or
+  `denoise` yet, so the API strips them and an AnimateDiff source render cannot be requested
+  through the backend. When the schema gains them, `source_dream_uuid` is already in
+  `SOURCE_DREAM_FIELDS`, so the P4 visibility check will cover it.
+- **Client, C8:** fixed in `master` (client [#1079](https://github.com/e-dream-ai/client/pull/1079),
+  issue [#1078](https://github.com/e-dream-ai/client/issues/1078)). It happened for real: the 0.17.5
+  release notes had a bare `&`, the production appcast stopped parsing, and no Mac could see
+  updates until the feed was fixed by hand (landing-page `4f872fe`). `release.py` now escapes the
+  notes and refuses to publish a feed that does not parse. Tested on sample feeds, not in a
+  release.
+- **Client, N8:** sign-out now forgets the account: the session, API key, NSFW setting, dislikes,
+  playlist and resume point (client [#1086](https://github.com/e-dream-ai/client/pull/1086),
+  [#1089](https://github.com/e-dream-ai/client/pull/1089)), and a session rejected at launch does
+  the same. While signed in, the session is still plaintext in `settings.json`. API-key sign-in
+  is documented as unsupported ([#1013](https://github.com/e-dream-ai/client/pull/1013)); removing
+  it is still [#1012](https://github.com/e-dream-ai/client/issues/1012), open.
+- **Client, sign-out and the socket:** sign-out now closes the websocket before logout and blocks
+  reconnects until the next sign-in ([#1074](https://github.com/e-dream-ai/client/pull/1074)).
+  Before, only the app restart on an account change kept the old account's socket from being
+  reused (code review X7); that restart is gone, since accounts now switch in place.
+- **Client, the 2026-12-08 outage:** the client side of #1047 is fixed
+  ([#1048](https://github.com/e-dream-ai/client/pull/1048)): a preload stuck at sign-in made the
+  player pause and unpause every frame, each time with a ping. `SendStateUpdate` now pings at most
+  once a second. Clients up to 0.17.5 still have the bug; the server throttle (#546) and rate
+  limit (#548) cover them.
+- **Client, other:** the Linux console sign-in, which could wait on stdin with the window open, is
+  removed ([#1094](https://github.com/e-dream-ai/client/pull/1094)), and Linux paste no longer runs
+  `wl-paste`, `xclip` or `xsel` through a shell ([#1065](https://github.com/e-dream-ai/client/pull/1065)).
+  The client code review's own status section lists the correctness fixes.
+- **Still not released.** No client release since 0.17.5; `master` is 80 commits past it. Client
+  issues [#1006](https://github.com/e-dream-ai/client/issues/1006) (C1's Mac cleanup) and
+  [#1008](https://github.com/e-dream-ai/client/issues/1008) (curl's other protocols on Windows),
+  frontend [#44](https://github.com/e-dream-ai/frontend/issues/44) and gpu-container-comfy
+  [#2](https://github.com/e-dream-ai/gpu-container-comfy/issues/2) (P9) are open.
 
 **How this was checked.** Every fix was re-read on the merged branch. The backend, worker and
 image-worker fixes were then tested on staging with a non-admin creator account and an admin
@@ -128,9 +174,9 @@ macOS should never reach, is to be removed in client
 
 | Status | Findings |
 |--------|----------|
-| Fixed | S5 (feature removed), S6, S7, S8, S10, S11 and S15 (see the notes below), S17, S18, S19, S23 (Swagger and Dockerfile), W3, W4, W6, W13, P11, N18 (in `master`) |
+| Fixed | S5 (feature removed), S6, S7, S8, S10, S11 and S15 (see the notes below), S17, S18, S19, S23 (Swagger and Dockerfile), W3, W4, W6, W13, P11, N18 and C8 (in `master`) |
 | Partly fixed | S12, S13, S14, S20, S22, P4, P5, P6, P7, P8, P14, C2, C3, C9, N8, N9, N14, #14 |
-| Open | S9, S16, S21, S25 (new, below), W5, W7 to W12, W14, P3, P9, P10, P12, P13, P15 to P17, and all client findings (section 5 and section 6) except C1, C2, C3, C9, N8, N9, N12, N14, N18 and #14 |
+| Open | S9, S16, S21, S25 (new, below), W5, W7 to W12, W14, P3, P9, P10, P12, P13, P15 to P17, and all client findings (section 5 and section 6) except C1, C2, C3, C8, C9, N8, N9, N12, N14, N18 and #14 |
 | Closed by shipping stage | S24 |
 
 Notes on the rows above:
@@ -230,10 +276,10 @@ Notes on the rows above:
 
 ### Next
 
-1. The next client release (recommendation 8): C1 (client#1004), C2 (client#1009), C3 (client#1011, #1026, #1046), N18 (#988) and the partial N14 and C9 fixes are merged to `master`, which is 33 commits past 0.17.5, and need releasing, with #1006 as C1's Mac cleanup. Left over: the AppImage build with the C2 change has not been run, and curl's extra protocols on Windows (client#1008) are open.
+1. The next client release (recommendation 8): C1 (client#1004), C2 (client#1009), C3 (client#1011, #1026, #1046), C8 (#1079), N18 (#988) and the partial N14 and C9 fixes are merged to `master`, which is 80 commits past 0.17.5 on 2026-12-10, and need releasing, with #1006 as C1's Mac cleanup. Left over: the AppImage build with the C2 change has not been run, and curl's extra protocols on Windows (client#1008) are open.
 2. The container keys and supply chain (P3, P9, P10), then expiring signed URLs (S9), the S2 remainder (`signKey` and the worker's admin writes) and API-key storage (S16).
 3. Decide S25 (fail open or closed on the socket account check) and validate `state_sync` (S14).
-4. Housekeeping: frontend [#44](https://github.com/e-dream-ai/frontend/issues/44) (clickjacking) can be closed, since `frame-ancestors 'none'` ships on `main` (W3). General credential rotation and an access review are tracked as hygiene in metarepo [#8](https://github.com/e-dream-ai/metarepo/issues/8).
+4. Housekeeping: frontend [#44](https://github.com/e-dream-ai/frontend/issues/44) (clickjacking, still open on 2026-12-10) can be closed, since `frame-ancestors 'none'` ships on `main` (W3). General credential rotation and an access review are tracked as hygiene in metarepo [#8](https://github.com/e-dream-ai/metarepo/issues/8).
 
 ---
 

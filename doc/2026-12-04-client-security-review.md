@@ -4,6 +4,15 @@
 **Scope:** `e-dream-ai/client` at `master` (`538c41a9`), all three platforms.
 **Previous scan:** [2026-04-10-windows-client-security-scan.md](2026-04-10-windows-client-security-scan.md)
 
+**Status, 2026-12-10:** every fix listed under "Fixed since" below shipped in 0.17.4
+(prerelease, 2026-12-05) and 0.17.5 (2026-12-06), so the Linux command injection (N1) is closed
+for anyone who updates. The open items here are tracked in the
+[system security review](2026-12-04-system-security-review.md#status-as-of-2026-12-08) from
+then on: there, N8 is partly fixed (the proxy settings and their password are gone in 0.17.5,
+and sign-out forgets the session and API key in `master`), N9 mostly by C3, N12 by C1, N14 in
+part and N18 fully, all in `master` and not yet released. April's #14 is partly fixed: 0.17.5
+ships the official Sparkle 2.10.1.
+
 **Verdict:** Of the 14 findings from April, 6 are fixed, 3 are still open, 4 are open but
 unreachable, and 1 is partly addressed. The two critical findings (TLS validation, OpenSSL
 1.0.2k) are both fixed. Code written since April adds two high-severity problems and several
@@ -18,7 +27,7 @@ and most of the LOW ones. It confirmed them, and changed four things here: April
 are unreachable, N4 and N9 are narrower than first written, the Mac is also exposed to #3, and
 recommendations 1, 2 and 4 say more about where the fix goes.
 
-**Fixed since**, the same day, none yet in a tagged release:
+**Fixed since**, the same day, all released in 0.17.4 and 0.17.5:
 
 - N2 in `550a9128` (client#958, issue client#957).
 - N1, with April's #3 and #10, in `59503cd9` (client#961, issue client#959).

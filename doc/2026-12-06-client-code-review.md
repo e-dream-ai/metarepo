@@ -15,6 +15,99 @@ security; this document covers correctness, robustness and performance.
 | [Linux](#linux) | 2026-12-06 | `3125eda4` (#982) | Done |
 | [Cross-platform](#cross-platform) | 2026-12-06 | `3125eda4` (#982) | Done |
 
+## Status as of 2026-12-10
+
+Between 2026-12-08 and 2026-12-10, 38 more findings were fixed in client `master` (at `e66297d9`).
+Of the review's 126 findings, 52 are now fixed, 5 partly fixed, 3 made moot by other work, and 66
+still open. **None of the fixes is released yet.** `master` is 80 commits past 0.17.5. These were
+*read* in the pull requests and on `master`; the test notes come from each PR's description.
+
+| Section | Fixed | Partly fixed | Moot | Still open |
+|---------|-------|--------------|------|------------|
+| Windows (29) | W3, W4, W10, W17, W23, W27, W28 | W5 (the Settings half is moot) | W15, W20, W21 | W1, W2, W6 to W9, W11 to W14, W16, W18, W19, W22, W24 to W26, W29 |
+| macOS (29) | M1 to M4, M6 to M12 | M14, M16 | | M5, M13, M15, M17 to M29 |
+| Linux (29) | L1 to L12, L14, L15, L18 to L21, L23 to L29 | | | L13, L16, L17, L22 |
+| Cross-platform (39) | X1 to X3, X6 to X9, X34, X36 | X12, X28 | | X4, X5, X10, X11, X13 to X27, X29 to X33, X35, X37 to X39 |
+
+### Fixed since 2026-12-08
+
+| # | Fix | Pull request | Test |
+|---|-----|--------------|------|
+| M1 | The gamut matrix is removed, so the Mac's YUV math is the same as Windows'; the YUV sampler clamps to the edge. Compared with ffmpeg's BT.709 decode: mean difference 2.6 to 2.7 out of 255, down from 15.6 to 19.5. **It changes how every dream looks on the Mac.** | [#1029](https://github.com/e-dream-ai/client/pull/1029) | `e2e`; frames compared in numpy |
+| M2 | Reachability is an `nw_path_monitor` behind an atomic flag, not a DNS lookup every 0.5 s | [#1023](https://github.com/e-dream-ai/client/pull/1023) | None; going offline not tried |
+| M3 | Power assertions are made in `windowDidEnterFullScreen:` and released in `windowDidExitFullScreen:`, once each | [#1014](https://github.com/e-dream-ai/client/pull/1014) | `power_assertion_test.py` (fails on the old build) |
+| M4 | `GetYUVMetalTextures` returns false when a plane can't be made | [#1017](https://github.com/e-dream-ai/client/pull/1017) | None |
+| M6 | The saver's drawable is cleared after each frame, so a nil one skips the frame | [#1019](https://github.com/e-dream-ai/client/pull/1019) | None; not run as a screensaver |
+| M7 | **Removed:** `GetAppPath` is gone from the Mac; Windows and Linux have `GetExeDir` | [#1022](https://github.com/e-dream-ai/client/pull/1022) | None; Windows and Linux not built |
+| M8 | The SIGSEGV handler uses `write` and `_exit` only | [#1021](https://github.com/e-dream-ai/client/pull/1021) | None |
+| M9 | A missing `default.metallib` is logged in every build. Failing `Initialize` instead moved the crash to the OSD, so it was not done. | [#1018](https://github.com/e-dream-ai/client/pull/1018) | Tried by hand with the library deleted |
+| M10 | OK and Cancel do nothing while a sign-in request runs | [#1016](https://github.com/e-dream-ai/client/pull/1016) | None |
+| M11 | One mouse-move monitor on the Mac; one idle-cursor timer on every platform, not one per move (on Linux that was a thread per move) | [#1020](https://github.com/e-dream-ai/client/pull/1020) | By hand on the Mac |
+| M12 | The email comparison ignores case (then made moot by #1074, below) | [#1015](https://github.com/e-dream-ai/client/pull/1015) | None |
+| M14 | **In part:** each saver display uses its own screen's scale. The manual `viewDidEndLiveResize` call is unchanged. | [#1056](https://github.com/e-dream-ai/client/pull/1056) | By hand, Retina and 1× displays |
+| M16, W17, L18 | **In part for M16:** `CImage::Load` refuses any image that is not RGBA8 and names the file; the Metal and D3D11 uploads refuse other formats too. A Metal texture uploaded at another size is unchanged. | [#1058](https://github.com/e-dream-ai/client/pull/1058) | Linux, with bad PNGs; Mac and Windows not built |
+| L1 | Wayland bindings use the base keysym | [#1025](https://github.com/e-dream-ai/client/pull/1025) | None |
+| L2 | Held keys repeat on Wayland | [#1027](https://github.com/e-dream-ai/client/pull/1027) | None |
+| L3, L15 | A deferred-destruction queue (`Retire`) frees textures and descriptor sets once no frame in flight uses them, and a resize retires the old image | [#1035](https://github.com/e-dream-ai/client/pull/1035), with [#1045](https://github.com/e-dream-ai/client/pull/1045) | None |
+| L4 | A failed submit, fence wait or acquire stops drawing with one error line instead of hanging | [#1031](https://github.com/e-dream-ai/client/pull/1031) | None |
+| L5, L6, L7 | Settings' sign-in runs off the render thread and shows its errors; an account change explains itself and quits through `ESRequestQuit()` | [#1032](https://github.com/e-dream-ai/client/pull/1032) | None |
+| L8 | `AppRun` no longer sets `LD_LIBRARY_PATH`; the bundled libraries are found by RUNPATH, and the build checks that | [#1033](https://github.com/e-dream-ai/client/pull/1033) | By hand: Chrome started cold loads the system libraries |
+| L9, L10 | Wayland follows a fullscreen the compositor starts, and leaving fullscreen restores the old size | [#1034](https://github.com/e-dream-ai/client/pull/1034) | L10 by hand on GNOME and KDE; L9 not exercised |
+| L11 | Each window-close path logs a line | [#1030](https://github.com/e-dream-ai/client/pull/1030) | None |
+| L12 | `HOME` unset falls back to the password database | [#1024](https://github.com/e-dream-ai/client/pull/1024) | `home_unset_test.py` (fails on the old build) |
+| L14, L26 to L29 | The glibc shim forwards to the C99 scanners; `capture()` checks exit status; the builder's `LD_LIBRARY_PATH` no longer wins; OpenSSL's target follows the architecture; the host's headers come after zig's | [#1043](https://github.com/e-dream-ai/client/pull/1043) | A full AppImage build; aarch64 not built |
+| L19 | The swapchain uses a supported `compositeAlpha` and checks for formats | [#1038](https://github.com/e-dream-ai/client/pull/1038) | None |
+| L20 | Semaphores are destroyed after the swapchain; a failed `createFramebuffers` is retried | [#1042](https://github.com/e-dream-ai/client/pull/1042) | None |
+| L21 | GPU timing respects `timestampValidBits` | [#1039](https://github.com/e-dream-ai/client/pull/1039) | None |
+| L23 | The wizard takes up worker results every frame, so a sign-in after Skip still signs in | [#1041](https://github.com/e-dream-ai/client/pull/1041) | None |
+| L24 | One shared font search that walks the font folders, then falls back to the bundled Lato | [#1036](https://github.com/e-dream-ai/client/pull/1036) | Not tried on Fedora |
+| L25 | The Disk tab checks the disk at most once a second | [#1037](https://github.com/e-dream-ai/client/pull/1037) | None; the Windows dialog shares the code and was not built |
+| X7 | Sign-out says goodbye and closes the websocket before logout, and reconnects are blocked until the next sign-in | [#1074](https://github.com/e-dream-ai/client/pull/1074) | By hand on all three platforms, switching accounts |
+| X12 | **In part:** the dislike list (`m_evictedUUIDs`) is locked and synced as a whole. `history` is unchanged. | [#1086](https://github.com/e-dream-ai/client/pull/1086) | `hello_test.py` |
+| X28 | **In part:** `SignOut()` catches the throw from `Stop()` joining its own thread, so the account is still forgotten. The join itself is unchanged. | [#1086](https://github.com/e-dream-ai/client/pull/1086) | `hello_test.py` |
+
+How these were checked:
+
+- **Linux:** the full mock-server suite passed (29 of 29, 2 skipped as Mac only) on one Release
+  build with all of #1024 to #1045 merged together, not on each branch alone. Most of the Linux
+  fixes have no test of their own, since the tests cannot press keys, click in the dialogs or make
+  the GPU fail. L1, L2, L5 to L7, L23 and L25 have not been tried by hand.
+- **Mac:** each fix was built (Debug), and `e2e` passes. M3 has a new test. Most of the rest were
+  not exercised; M6 and M8 are in the screensaver, which the mock server does not run.
+- **Windows:** not built for most of these. Shared code changed by M11, M16/W17, L25 and the
+  account work needs a Windows build before the release.
+
+### Made moot by other work
+
+- **The account-change exit is gone (#1074).** Settings no longer has its own sign-in form;
+  signing out closes Settings and opens the wizard, and the next sign-in, to any account, happens
+  in place with no restart. So the account-change detection in W20 (both halves), the message box
+  and `std::exit` in W21, the Settings half of W5, and M12 and L7 no longer apply. The account
+  state that the restart used to clear is now cleared by `ForgetAccount()` (#1086, #1089).
+- **W15:** the GPU busy % and its PDH query are removed on every platform (#1068, #1069).
+
+### Related fixes not in this review
+
+- A preload left marked in progress at sign-in froze playback and made the client ping twice a
+  frame, which took production down on 2026-12-08 (#1048, issue #1047). Pings are now at most one
+  a second, and every test checks for no more than 10 in a second.
+- Crossfades no longer freeze the outgoing clip mid-clip, and a cancelled crossfade is undone
+  (#1071). Shuffle's next never picks the dream already playing (#1066). A damaged PNG is logged
+  instead of crashing at launch (#1060).
+- The appcast's release notes are escaped and the feed must parse before publishing (#1079). That
+  is C8 in the system security review; it broke the production feed for 0.17.5.
+
+### What to do next
+
+1. **A release.** Build `master` on Windows and the Mac and run the suite on each: many shared
+   changes above were built only on Linux or only on the Mac. Compare M1's colours on a real
+   display.
+2. **W1 and W2 on Windows**, the two remaining crash and hang classes there, and W5's wizard half
+   with M15 on the Mac (a sign-in finishing after Skip; Linux is fixed by L23).
+3. **The cross-platform threading findings**, still mostly open: X4 (the cache index, which can
+   delete videos), X5 and X16 (download loops), X10 and X11.
+4. M5 (no `CVMetalTextureCacheFlush`) and M13 (saver pacing).
+
 ## Status as of 2026-12-07
 
 Fifteen findings are fixed in client `master` (at `372939d1`), none of them released yet. They were
