@@ -33,7 +33,7 @@ Studio (React, editors) ────┘          │                         │
 | `video`                 | Python/FFmpeg (RunPod container)  | Video processing: thumbnails, filmstrips, transcoding  |
 | `worker`                | TypeScript/Express/BullMQ         | GPU job coordinator, RunPod submission, Bull Dashboard |
 | `gpu-container-comfy`   | Python/Docker/ComfyUI             | Serverless GPU container on RunPod                     |
-| `python-api`            | Python                            | edream_sdk - Python client for backend API             |
+| `python-api`            | Python                            | infinidream (formerly edream_sdk) - Python client for backend API |
 | `engines`               | Python                            | Batch processing scripts (wan-i2v, uprez, qwen)        |
 | `electric-sheep-engine` | Python                            | Legacy Electric Sheep playlist sync                    |
 | `landing-page`          | Next.js/React/Tailwind/Biome      | Static website (infinidream.ai)                        |
@@ -264,9 +264,9 @@ Preview works for Deforum, Wan, Qwen, Enhance. Not yet implemented for AnimateDi
 | landing-page        | Cloudflare | Static export                 |
 | gpu-container-comfy | RunPod     | Docker Hub via GitHub Actions |
 
-## Shared SDK (edream_sdk)
+## Shared SDK (infinidream)
 
-`edream_sdk` (python-api repo) is used by video, engines, and electric-sheep-engine for backend API communication. For install, algorithms, and the test script, use the `edream-sdk` skill.
+The `infinidream` package (python-api repo, renamed from `edream_sdk`) is used by video, engines, and electric-sheep-engine for backend API communication. For install, algorithms, and the test script, use the `edream-sdk` skill.
 
 ## Web app gotchas
 
