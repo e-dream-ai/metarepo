@@ -1,5 +1,7 @@
 # Editor Platform — Milestone A: standalone editors, frontend-only WorkOS, editor-config API
 
+This has been replaced with [backend#563](https://github.com/e-dream-ai/backend/issues/563).
+
 Issue: [backend#397](https://github.com/e-dream-ai/backend/issues/397) — "App platform: API keys → Studio separation → OAuth2"
 
 ## Context
