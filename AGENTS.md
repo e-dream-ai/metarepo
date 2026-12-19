@@ -132,8 +132,13 @@ Zod 4, TS settings, test layout); read it before working there.
    the app against the real build:
    `pnpm add "github:e-dream-ai/shared#build/feat/xyz"`. App CI rejects merging
    that, so switch back to `#build/main` once `shared` is merged.
-3. Each app's lockfile pins one exact build commit. Take the new one in **both**
-   apps with `pnpm up @infinidream/shared`, then PR into each app's `stage`.
+3. Each app's lockfile pins one exact build commit. After a merge to `shared`,
+   its `bump apps` workflow opens a PR into `stage` in both apps
+   (`Update shared to <commit>`), which merges itself when the checks pass. If a
+   change breaks an app, that PR stays open: fix it with a PR in the app that has
+   both the update (`pnpm up @infinidream/shared`) and the app's changes.
+   Production still needs a `stage` → `main` release in each app; merge it with a
+   merge commit, not squash, or the next release has conflicts.
 
 With `SHARED_LOCAL=1`, type checks and builds still use the installed `shared`,
 and the dev server refuses to start if the peer versions differ. Upgrade peer
