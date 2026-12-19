@@ -143,9 +143,8 @@ packages (React, React Query, ...) in `shared` first. Urgent production fixes us
 A fix to shared code is not live until each app's lockfile has been updated
 **and** the app deployed. The installed version (`x.y.z-build.g<commit>`) names
 the `shared` commit; check the lockfile on the app's `stage` or `main` when
-asking "is this fix deployed?". Merges to `shared/main` also still publish to
-npm. As of 2026-12-18 each app's `main` (production) still pins an npm version;
-that ends with the next `stage` → `main` merge.
+asking "is this fix deployed?". npm is only for outside users: a merge to
+`shared` does not publish there, the `publish` workflow is run by hand.
 
 ### Toolchain
 
