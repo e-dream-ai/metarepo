@@ -13,7 +13,7 @@ Frontend (React, main app) ─┐
                             ├──→ Backend (Node/Express) ──→ Worker (BullMQ)
 Studio (React, editors) ────┘          │                         │
   both install @infinidream/shared     ↓                         ↓
-  (shared repo, published to npm)  Video Service ←──────── GPU Container (RunPod)
+  (shared repo, build branches)    Video Service ←──────── GPU Container (RunPod)
                                    (RunPod/FFmpeg)           (ComfyUI/PyTorch)
                                        │
                                        ↓
@@ -29,7 +29,7 @@ Studio (React, editors) ────┘          │                         │
 | `backend`               | TypeScript/Express/TypeORM/BullMQ | Main API, auth (WorkOS), Socket.IO, job orchestration  |
 | `frontend`              | React/Vite/TypeScript             | Main web app: feed, playlists, dreams, web player, remote control, profile, sign-in |
 | `studio`                | React/Vite/TypeScript/Zustand     | Studio web app: projects page + flow/action/enhance/deforum editors, own host |
-| `shared`                | TypeScript library (npm)          | `@infinidream/shared`: API hooks, auth, socket, providers, UI, styles, strings used by both web apps |
+| `shared`                | TypeScript library                | `@infinidream/shared`: API hooks, auth, socket, providers, UI, styles, strings used by both web apps |
 | `video`                 | Python/FFmpeg (RunPod container)  | Video processing: thumbnails, filmstrips, transcoding  |
 | `worker`                | TypeScript/Express/BullMQ         | GPU job coordinator, RunPod submission, Bull Dashboard |
 | `gpu-container-comfy`   | Python/Docker/ComfyUI             | Serverless GPU container on RunPod                     |
@@ -110,8 +110,8 @@ The old single `frontend` was split into three repos that work together:
   `/:editorId/:projectUuid`). It has no sign-in: `StudioGuard` sends a
   logged-out visitor to the main app's `/signin?returnTo=<studio URL>`.
   Old `/studio/...` URLs on the main host redirect to the studio host.
-- **`shared`** is `@infinidream/shared` on npm: API hooks and query keys, auth,
-  socket, `SharedProviders`, `useJobTracking`, UI components, styles, and the
+- **`shared`** is `@infinidream/shared`, installed from its GitHub build
+  branches: API hooks and query keys, auth, socket, `SharedProviders`, `useJobTracking`, UI components, styles, and the
   strings its own code reads. It never reads `import.meta.env`; each app passes
   its config through `configureShared()`.
 
@@ -124,21 +124,28 @@ Zod 4, TS settings, test layout); read it before working there.
 
 ### Changing shared code
 
-1. Change it in `shared` (PR to `main`; `shared` has no `stage` branch).
-2. Every merge to `shared/main` publishes the next patch version to npm
-   automatically (`publish.yml`); nobody bumps the patch by hand. `package.json`
-   carries only major.minor.
-3. Each app pins an exact version. Take the new one in **both** apps:
-   `pnpm up @infinidream/shared --latest`, then PR into each app's `stage`.
+1. Change it in `shared` (PR to `main`; `shared` has no `stage` branch). Work on
+   it with `SHARED_LOCAL=1 pnpm dev` in the app: Vite reads `../shared/src`, and
+   edits show at once with no build or link step. Do not use `pnpm link`.
+2. Every push to `shared` compiles the branch to a matching build branch
+   (`main` → `build/main`, `feat/xyz` → `build/feat/xyz`). Before merging, test
+   the app against the real build:
+   `pnpm add "github:e-dream-ai/shared#build/feat/xyz"`. App CI rejects merging
+   that, so switch back to `#build/main` once `shared` is merged.
+3. Each app's lockfile pins one exact build commit. Take the new one in **both**
+   apps with `pnpm up @infinidream/shared`, then PR into each app's `stage`.
 
-To try a change unpublished: `pnpm build` in `shared`, then `pnpm link ../shared`
-in the app (rebuild `shared` after each change); undo with `pnpm install` before
-committing. Note pnpm waits a day before installing a newly published version of
-other packages, but `@infinidream/shared` is exempt (`pnpm-workspace.yaml`).
+With `SHARED_LOCAL=1`, type checks and builds still use the installed `shared`,
+and the dev server refuses to start if the peer versions differ. Upgrade peer
+packages (React, React Query, ...) in `shared` first. Urgent production fixes use
+`hotfix/*` branches; see the `shared` README.
 
-A fix to shared code is not live until a new version is published **and** each
-app has been bumped and deployed — check `package.json` in each app when asking
-"is this fix deployed?".
+A fix to shared code is not live until each app's lockfile has been updated
+**and** the app deployed. The installed version (`x.y.z-build.g<commit>`) names
+the `shared` commit; check the lockfile on the app's `stage` or `main` when
+asking "is this fix deployed?". Merges to `shared/main` also still publish to
+npm. As of 2026-12-18 each app's `main` (production) still pins an npm version;
+that ends with the next `stage` → `main` merge.
 
 ### Toolchain
 
@@ -195,15 +202,16 @@ cd frontend && pnpm run dev   # vite, serves on :5173
 cd studio   && pnpm run dev   # vite, serves on :5174 (only needed for editor work)
 ```
 
-To bring up backend + frontend and fast-forward whichever is on `stage`/`main`
-(leaving feature branches alone), use the `dev-up` skill (it does not start studio).
+To bring up all three with local `shared`, and fast-forward whichever repo is on
+`stage`/`main` (leaving feature branches alone), use the `dev-up` skill.
 
 Frontend `.env` sets `VITE_BACKEND_URL=http://localhost:8080/api`, so the local frontend talks to the local backend.
 
 For studio locally:
 
-- `studio/.env` needs `VITE_BACKEND_URL`, `VITE_SOCKET_URL` and `VITE_FRONTEND_URL`
-  (dev falls back to `http://localhost:5173` for the last). Studio's README says
+- `studio/.env` needs `VITE_BACKEND_URL`, `VITE_SOCKET_URL`, `VITE_BUGSNAG_API_KEY`
+  (without it the page is blank) and `VITE_FRONTEND_URL` (dev falls back to
+  `http://localhost:5173`). Studio's README says
   `cp .env.example .env`, but no `.env.example` is committed; copy the values from
   `frontend/.env`.
 - The backend only accepts origins it knows (`ORIGINS = [FRONTEND_URL, STUDIO_URL]`),
@@ -258,7 +266,7 @@ Preview works for Deforum, Wan, Qwen, Enhance. Not yet implemented for AnimateDi
 | backend             | Heroku     | Push to `stage`/`main`        |
 | frontend            | Cloudflare | Push to `stage`/`main`        |
 | studio              | Cloudflare | Push to `stage`/`main` (own Pages projects) |
-| shared              | npm        | Merge to `main` publishes a patch; apps must bump to pick it up |
+| shared              | GitHub build branches | Push updates `build/<branch>`; apps must update their lockfile to pick it up |
 | video               | RunPod     | Docker Hub via GitHub Actions |
 | worker              | Heroku     | Push to `stage`/`main`        |
 | landing-page        | Cloudflare | Static export                 |
