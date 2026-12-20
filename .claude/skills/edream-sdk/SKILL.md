@@ -1,15 +1,13 @@
 ---
 name: edream-sdk
-description: infinidream Python package (python-api repo, formerly edream_sdk) reference - install, client API, supported infinidream_algorithm values and their key params, and the gen.py test script. Use when writing Python that talks to the e-dream backend API, downloading dreams, or submitting dreams by algorithm.
+description: infinidream Python package (python-api repo) reference - install, client API, supported infinidream_algorithm values and their key params, and the gen.py test script. Use when writing Python that talks to the e-dream backend API, downloading dreams, or submitting dreams by algorithm.
 ---
 
-# Shared SDK (infinidream, formerly edream_sdk)
+# Shared SDK (infinidream)
 
 **Quickstart:** https://docs.google.com/document/d/1sXfGgogyrDyaOOxCyG6uvkG1l6uTUE2iNdkqVAa-N0Q
 
 The `infinidream` package (python-api repo) is used by video, engines, and electric-sheep-engine for backend API communication.
-It was renamed from `edream_sdk` (python-api#60). `import edream_sdk`, `create_edream_client` and `EDreamClient` still work as
-aliases, but new code should use `infinidream` and `create_client`.
 
 ```bash
 # Install
@@ -20,8 +18,8 @@ git clone https://github.com/e-dream-ai/python-api.git
 cd python-api && pip install -r requirements.txt
 ```
 
-The pip name changed too: a requirements line must say `infinidream @ git+https://github.com/e-dream-ai/python-api.git@main`
-(or `#egg=infinidream`). pip rejects `#egg=edream_sdk` because it no longer matches the package metadata.
+In a requirements file, write `infinidream @ git+https://github.com/e-dream-ai/python-api.git@main` (or `#egg=infinidream`).
+The version number does not change between commits, so `pip install -U` keeps the old copy. Use `--force-reinstall --no-deps` to update.
 
 ```python
 from infinidream.client import create_client
